@@ -421,6 +421,7 @@ public class MainActivity extends Activity {
         dim.setBackgroundColor(0xaa080a12);
         f.addView(dim);
         LinearLayout c = panel(f, Gravity.CENTER);
+        c.getLayoutParams().width = -1; // selebar layar supaya semua slot muat
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         boolean br = mode == Data.BR;
         text(c, br ? "BATTLE ROYALE" : "4 VS 4", 24, 0xffffc107).setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
@@ -434,7 +435,9 @@ public class MainActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER);
             card.setBackground(shape(taken ? 0xee1d3a6e : 0x99171b26, taken ? 0xff6db8ff : 0xff3b425a, dp(10)));
-            picture(card, "icon", br ? 32 : 46, br ? 32 : 46).setAlpha(taken ? 1f : .2f);
+            ImageView face = picture(card, "icon", br ? 32 : 46, br ? 32 : 46);
+            face.setImageResource(R.drawable.icon); // ikon aplikasi, bukan bagian gambar terkunci
+            face.setAlpha(taken ? 1f : .2f);
             text(card, taken ? players.get(i) : "Kosong", br ? 10 : 13, taken ? Color.WHITE : 0xff777f95).setSingleLine();
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(br ? 70 : 130), dp(br ? 62 : 82));
             lp.setMargins(dp(3), dp(3), dp(3), dp(3));
