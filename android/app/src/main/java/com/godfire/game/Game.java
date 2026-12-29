@@ -137,7 +137,7 @@ public final class Game {
             if (!a.alive) { a.give(0, Data.PISTOL); a.give(1, -1); a.give(2, -1); a.cur = 0; a.armor = 0; }
             for (int s = 0; s < 3; s++) if (a.w[s] >= 0) a.ammo[s] = Data.MAG[a.w[s]];
             a.alive = true; a.hp = 100; a.vy = 0; a.y = 0; a.target = null; a.goal = null; a.lastSeen = null;
-            a.coins += Data.ROUND_COINS[round - 1];
+            a.coins += Data.ROUND_COINS[Math.min(round, Data.ROUND_COINS.length) - 1];
             float sx = a.team == 0 ? -1 : 1;
             float[] p = world.freeSpot(rnd, sx * (world.size - 6), (side[a.team]++ - 2) * 3f, 2);
             a.x = p[0]; a.z = p[1]; a.yaw = sx > 0 ? (float) Math.PI / 2 : (float) -Math.PI / 2; a.pitch = 0;
@@ -240,11 +240,8 @@ public final class Game {
     private void finish() {
         phase = DONE;
         int winner = -1;
-        int[] kills = {0, 0};
         if (mode == Data.TDM) {
-            for (Actor a : actors) kills[a.team] += a.kills;
-            if (score[0] != score[1]) winner = score[0] > score[1] ? 0 : 1;
-            else if (kills[0] != kills[1]) winner = kills[0] > kills[1] ? 0 : 1; // seri ronde: total kill
+            winner = score[0] > score[1] ? 0 : 1;
         } else {
             Actor best = null;
             for (Actor a : actors) if (a.alive && (best == null || a.hp > best.hp)) best = a;
@@ -283,7 +280,7 @@ public final class Game {
             }
             if (phase == ROUND_OVER) {
                 if ((roundEndTimer -= dt) <= 0) {
-                    if (round >= Data.ROUNDS) finish();
+                    if (Math.max(score[0], score[1]) >= Data.WIN_ROUNDS) finish();
                     else { round++; startRound(); }
                 }
                 return;
@@ -607,6 +604,22 @@ public final class Game {
     }
 
     // ---------- efek ----------
+    private Actor watching;
+    private boolean canWatch(Actor a) { return a != self && a.alive && (mode == Data.BR || a.team == self.team); }
+    /** Aktor yang sudut pandangnya dipakai kamera. */
+    public synchronized Actor viewer() {
+        if (self.alive) return self;
+        if (watching == null || !canWatch(watching)) nextViewer();
+        return watching == null ? self : watching;
+    }
+    public synchronized void nextViewer() {
+        int from = watching == null ? 0 : watching.id + 1;
+        watching = null;
+        for (int k = 0; k < actors.size(); k++) {
+            Actor a = actors.get((from + k) % actors.size());
+            if (canWatch(a)) { watching = a; return; }
+        }
+    }
     private void say(String t) { toast = t; toastTime = 2; }
     private void addTracers(Msg m) {
         for (int k = 3; k + 2 < m.f.length; k += 3) {
@@ -638,7 +651,7 @@ public final class Game {
                 break;
             }
             case Msg.GOT: if (m.i[0] == self.id) { say("Dapat " + Data.NAME[m.i[1]]); fx.sound(3, .8f); if (m.i[2] >= 0) reload = 0; } break;
-            case Msg.ROUND: banner = "RONDE " + m.i[0] + " / " + Data.ROUNDS; fire = false; ads = false; break;
+            case Msg.ROUND: banner = "RONDE " + m.i[0]; fire = false; ads = false; break;
             case Msg.ROUND_END: banner = m.i[0] < 0 ? "RONDE SERI" : m.i[0] == self.team ? "RONDE DIMENANGKAN" : "RONDE KALAH"; break;
             default: break;
         }

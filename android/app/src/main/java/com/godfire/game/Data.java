@@ -17,7 +17,8 @@ public final class Data {
     // Toko 4 vs 4 (pakai KOIN pertandingan, bukan gold)
     public static final int[] SHOP = {SMG, SHOTGUN, AR, SNIPER, ARMOR, MED};
     public static final int[] PRICE = {0, 900, 1100, 2000, 2800, 300, 600};
-    public static final int ROUNDS = 4;
+    /** Tim yang lebih dulu menang sebanyak ini memenangkan pertandingan. */
+    public static final int WIN_ROUNDS = 4;
     public static final int[] ROUND_COINS = {800, 1800, 2600, 3400};
     public static final int KILL_COINS = 300, WIN_COINS = 500;
 

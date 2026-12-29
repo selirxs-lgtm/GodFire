@@ -227,20 +227,20 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         synchronized (game) { draw(); }
     }
     private void draw() {
-        Actor self = game.self, eye = self;
-        if (!self.alive)
-            for (Actor a : game.actors) if (a.alive && (game.mode == Data.BR || a.team == self.team)) { eye = a; break; }
+        Actor self = game.self, eye = game.viewer();
+        float[] at = eye == self ? null : smooth.get(eye.id);
+        float ex = at == null ? eye.x : at[0], ey = (at == null ? eye.y : at[1]) + 1.6f, ez = at == null ? eye.z : at[2];
         float want = game.ads ? (self.gun() == Data.SNIPER ? 22 : 52) : 75;
         fov += (want - fov) * .25f;
         Matrix.perspectiveM(proj, 0, fov, (float) width / height, .05f, 400);
         Matrix.setIdentityM(view, 0);
-        Matrix.rotateM(view, 0, (float) Math.toDegrees(self.alive ? -self.pitch : .15), 1, 0, 0);
-        Matrix.rotateM(view, 0, (float) Math.toDegrees(-(self.alive ? self.yaw : eye.yaw)), 0, 1, 0);
-        Matrix.translateM(view, 0, -eye.x, -(eye.y + 1.6f), -eye.z);
+        Matrix.rotateM(view, 0, (float) Math.toDegrees-eye.pitch, 1, 0, 0);
+        Matrix.rotateM(view, 0, (float) Math.toDegrees-eye.yaw, 0, 1, 0);
+        Matrix.translateM(view, 0, -ex, -ey, -ez);
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
 
         GLES20.glUseProgram(program);
-        GLES20.glUniform3f(uEye, eye.x, eye.y + 1.6f, eye.z);
+        GLES20.glUniform3f(uEye, ex, ey, ez);
         GLES20.glUniform4f(uTint, 1, 1, 1, 1);
         Matrix.setIdentityM(base, 0);
         GLES20.glUniform1i(uTex, 0);
@@ -272,7 +272,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             float dx = (a.x - s[0]) * .35f, dz = (a.z - s[2]) * .35f;
             s[0] += dx; s[1] += (a.y - s[1]) * .35f; s[2] += dz;
             s[3] = Math.hypot(dx, dz) > .008 ? s[3] + .2f : 0;
-            if (!a.alive || a == self) continue;
+            if (!a.alive || a == self || a == eye) continue; // kamera ada di kepala eye
             boolean mate = game.mode == Data.TDM && a.team == self.team;
             int shirt = skinned(a.skinChar) ? 0xffffffff : mate ? 0xff2f6fed : 0xffd63a3a;
             Matrix.setIdentityM(m, 0);
@@ -323,7 +323,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         }
 
         // senjata di tangan
-        if (self.alive && !(game.ads && self.gun() == Data.SNIPER)) {
+        if (eye.alive && !(self.alive && game.ads && self.gun() == Data.SNIPER)) {
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
             float[] keep = viewProj.clone();
             Matrix.perspectiveM(viewProj, 0, 70, (float) width / height, .05f, 10);
@@ -333,7 +333,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, game.ads ? 0 : .24f, (game.ads ? -.16f : -.24f) - (reloading ? .18f : 0), -.42f + game.kick * .08f);
             Matrix.rotateM(m, 0, game.kick * 7 - (reloading ? 35 : 0), 1, 0, 0);
-            gun(m, self.gun(), self.skinGun);
+            gun(m, eye.gun(), eye.skinGun);
             System.arraycopy(keep, 0, viewProj, 0, 16);
         }
     }

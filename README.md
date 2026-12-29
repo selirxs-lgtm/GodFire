@@ -7,7 +7,7 @@ Game tembak-tembakan 3D online: 4 vs 4, Battle Royale, bot, looting, rank, dan s
 Kalau HP bertanya, izinkan "Instal dari sumber tidak dikenal".
 
 ## Mode
-- **4 vs 4**: 4 ronde, tanpa looting. Tiap awal ronde ada toko 10 detik. Koin pertandingan bertambah tiap ronde (800, 1800, 2600, 3400), plus 300 per kill dan 500 kalau menang ronde. Tim yang habis kalah ronde. Kalau skor 2-2, pemenang ditentukan total kill.
+- **4 vs 4**: siapa duluan menang **4 ronde** (tanpa seri). Tanpa looting. Tiap awal ronde ada toko 10 detik. Koin pertandingan bertambah (800, 1800, 2600, lalu 3400 per ronde), plus 300 per kill dan 500 kalau menang ronde.
 - **Battle Royale**: 16 pemain, looting senjata, zona mengecil.
 
 Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipakai untuk spin skin.

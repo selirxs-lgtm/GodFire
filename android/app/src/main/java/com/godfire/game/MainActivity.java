@@ -46,6 +46,11 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (android.os.Build.VERSION.SDK_INT >= 28) { // pakai juga area di samping kamera depan
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
         prefs = getSharedPreferences("godfire", MODE_PRIVATE);
         if (!prefs.contains("name")) prefs.edit().putString("name", "Player" + (100 + random.nextInt(900))).putInt("gold", 100).apply();
         sfx = new Sfx(this);
@@ -77,6 +82,7 @@ public class MainActivity extends Activity {
         col.setPadding(dp(14), dp(10), dp(14), dp(10));
         scroll.addView(col);
         setContentView(scroll);
+        immersive();
         return col;
     }
     private TextView text(ViewGroup parent, String s, float size, int color) {
@@ -478,9 +484,21 @@ public class MainActivity extends Activity {
         if (Data.rankIndex(after) > Data.rankIndex(before)) text(c, "Naik ke " + Data.RANKS[Data.rankIndex(after)] + "!", 18, 0xffff8a3d);
         List<Actor> table = new ArrayList<>(g.actors);
         table.sort((a, b) -> r.i[3 + b.id * 3] - r.i[3 + a.id * 3]);
-        for (Actor a : table.subList(0, Math.min(8, n)))
-            text(c, a.name + "   " + r.i[3 + a.id * 3] + " kill / " + r.i[4 + a.id * 3] + " mati", 12,
+        LinearLayout columns = row(c);
+        LinearLayout[] side = new LinearLayout[2];
+        for (int k = 0; k < 2; k++) {
+            side[k] = new LinearLayout(this);
+            side[k].setOrientation(LinearLayout.VERTICAL);
+            side[k].setPadding(dp(12), 0, dp(12), 0);
+            columns.addView(side[k]);
+        }
+        List<Actor> top = table.subList(0, Math.min(8, n));
+        for (int k = 0; k < top.size(); k++) {
+            Actor a = top.get(k);
+            int col = tdm ? (a.team == g.self.team ? 0 : 1) : k / 4;
+            text(side[col], a.name + "   " + r.i[3 + a.id * 3] + " kill / " + r.i[4 + a.id * 3] + " mati", 12,
                     a.id == me ? 0xffffd54a : tdm && a.team == g.self.team ? 0xff6db8ff : 0xffff8a8a);
+        }
         button(c, "LANJUT", true, this::home);
         sfx.sound(win ? 2 : 4, 1);
     }
@@ -493,7 +511,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) immersive(); }
     @Override protected void onPause() { super.onPause(); if (gl != null) gl.onPause(); if (music != null) music.pause(); }
-    @Override protected void onResume() { super.onResume(); if (gl != null) gl.onResume(); if (music != null) music.start(); }
+    @Override protected void onResume() { super.onResume(); immersive(); if (gl != null) gl.onResume(); if (music != null) music.start(); }
     @Override public void onBackPressed() {
         if (game != null && game.phase != Game.DONE) askQuit();
         else if (inMenu) super.onBackPressed();

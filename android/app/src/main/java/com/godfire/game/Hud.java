@@ -56,6 +56,7 @@ final class Hud extends View {
     private RectF r(float x, float y, float w, float h) { return new RectF(x * u, y * u, (x + w) * u, (y + h) * u); }
 
     private String hit(float x, float y) {
+        if (!game.self.alive) return rect("quit").contains(x, y) ? "quit" : "watch";
         if (game.phase == Game.BUY && game.self.alive)
             for (int k = 0; k < Data.SHOP.length; k++) if (rect("buy" + k).contains(x, y)) return "buy" + k;
         for (String id : new String[]{"fire", "fire2", "jump", "ads", "reload", "med", "pick", "slot0", "slot1", "slot2", "quit"}) {
@@ -73,7 +74,8 @@ final class Hud extends View {
                 float x = e.getX(index), y = e.getY(index);
                 String id = hit(x, y);
                 Touch t = new Touch(x, y, "btn");
-                if (id == null) {
+                if ("watch".equals(id)) game.nextViewer();
+                else if (id == null) {
                     if (x < getWidth() * .4f) { t.type = "move"; stickOn = true; stickX = x; stickY = y; }
                     else t.type = "look";
                 } else if (id.startsWith("fire")) { t.type = "fire"; game.fire = true; }
@@ -199,10 +201,10 @@ final class Hud extends View {
         if (game.mode == Data.TDM) {
             text(c, String.valueOf(game.score[s.team]), cx - 90 * u, 24 * u, 22, 0xff6db8ff, Paint.Align.CENTER);
             text(c, String.valueOf(game.score[1 - s.team]), cx + 90 * u, 24 * u, 22, 0xffff6b6b, Paint.Align.CENTER);
-            text(c, "Ronde " + game.round + "/" + Data.ROUNDS + "  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
+            text(c, "Ronde " + game.round + "  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
             int mine = 0, theirs = 0;
             for (Actor a : game.actors) if (a.alive) { if (a.team == s.team) mine++; else theirs++; }
-            text(c, mine + " hidup  vs  " + theirs + " hidup", cx, 38 * u, 11, Color.WHITE, Paint.Align.CENTER);
+            text(c, mine + " hidup  vs  " + theirs + " hidup  ·  menang " + Data.WIN_ROUNDS + " ronde", cx, 38 * u, 11, Color.WHITE, Paint.Align.CENTER);
         } else {
             int alive = 0; for (Actor a : game.actors) if (a.alive) alive++;
             text(c, "Sisa " + alive + "  ·  Kill " + s.kills + "  ·  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
@@ -212,6 +214,15 @@ final class Hud extends View {
         for (String line : game.feed) { text(c, line, W - 10 * u, fy, 11, Color.WHITE, Paint.Align.RIGHT); fy += 15 * u; }
         if (game.toastTime > 0) text(c, game.toast, cx, H * .3f, 15, 0xffffd54a, Paint.Align.CENTER);
 
+        if (!s.alive) {
+            // sudah gugur: tombol disembunyikan, tinggal menonton
+            Actor v = game.viewer();
+            button(c, "quit", "✕", false, 0x77141822, 8);
+            text(c, "KAMU GUGUR", cx, H - 62 * u, 20, 0xffff6b6b, Paint.Align.CENTER);
+            if (v != s) text(c, "Menonton " + v.name + "  ·  ketuk layar untuk ganti", cx, H - 38 * u, 13, Color.WHITE, Paint.Align.CENTER);
+            if (game.phase == Game.ROUND_OVER) text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
+            return;
+        }
         // tombol
         if (stickOn) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u); p.setColor(0x88ffffff); c.drawCircle(stickX, stickY, 55 * u, p); }
         float bx = stickOn ? stickX : 100 * u, by = stickOn ? stickY : H - 100 * u;
