@@ -94,6 +94,8 @@ public class MainActivity extends Activity {
         e.setText(value); e.setHint(hint); e.setSingleLine(); e.setGravity(Gravity.CENTER);
         e.setTextColor(Color.WHITE); e.setHintTextColor(0xff777f95); e.setTextSize(14);
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
+        e.setBackground(shape(0xff171b26, 0xff3b425a, dp(10)));
+        e.setPadding(dp(8), dp(8), dp(8), dp(8));
         e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         parent.addView(e, new LinearLayout.LayoutParams(dp(220), -2));
         return e;
