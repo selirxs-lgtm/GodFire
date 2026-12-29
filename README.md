@@ -14,6 +14,9 @@ Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipaka
 
 ## Cara main
 - **Lawan Bot**: tanpa internet. Bot makin jago sesuai rank.
+- Tombol lompat dan jongkok. Letak, ukuran, dan kejelasan tombol bisa diatur di Pengaturan > Atur HUD.
+- **Aim lengket**: bidikan menempel ke musuh saat menembak; geser ke atas untuk ke kepala.
+- Spin terpisah untuk senjata dan baju.
 - Inventori: 1 pistol + 2 senjata. Ada rumah berpintu dan berjendela untuk berlindung.
 - **Main Online**: otomatis dicarikan room, slot kosong diisi bot setelah 20 detik.
 - **Main bareng teman**: mode dan kode room sama. Orang pertama jadi host.
@@ -32,4 +35,4 @@ Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipaka
 - APK ditandatangani dengan kunci debug yang ada di repo (bukan untuk Play Store).
 
 ## Untuk developer
-Java + OpenGL ES 2.0 + C++ (NDK, `arm64-v8a` dan `armeabi-v7a`) di `android/`. Gambar dan musik dibuat oleh `tools/make_art.py`. APK dibuat GitHub Actions tiap push ke `main`.
+Java + OpenGL ES 2.0 + C++ (NDK, `arm64-v8a` dan `armeabi-v7a`) di `android/`. Gambar dibuat oleh `tools/make_art.py`, lalu dikunci ke `assets/godfire.dat` oleh `tools/pack_art.py` (dibuka oleh C++). Ini menyulitkan bongkar APK biasa, bukan jaminan anti-bongkar. APK dibuat GitHub Actions tiap push ke `main`.

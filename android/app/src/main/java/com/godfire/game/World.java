@@ -130,12 +130,14 @@ public final class World {
     public float rayWall(float[] o, float[] d, float max) { return nRay(flat(), o[0], o[1], o[2], d[0], d[1], d[2], max); }
     /** {jarak, 1 kalau kena kepala} */
     public static float[] rayActor(Actor a, float[] o, float[] d) {
-        float body = slab(o, d, a.x - .45f, a.x + .45f, a.y, a.y + 1.45f, a.z - .45f, a.z + .45f);
-        float head = slab(o, d, a.x - .28f, a.x + .28f, a.y + 1.45f, a.y + 2, a.z - .28f, a.z + .28f);
+        float neck = a.crouch ? .9f : 1.45f, top = a.crouch ? 1.4f : 2;
+        float body = slab(o, d, a.x - .45f, a.x + .45f, a.y, a.y + neck, a.z - .45f, a.z + .45f);
+        float head = slab(o, d, a.x - .28f, a.x + .28f, a.y + neck, a.y + top, a.z - .28f, a.z + .28f);
         return head <= body ? new float[]{head, 1} : new float[]{body, 0};
     }
+    public static float eye(Actor a) { return a.crouch ? 1.05f : 1.6f; }
     public boolean sees(Actor a, Actor b) {
-        float[] o = {a.x, a.y + 1.6f, a.z}, d = {b.x - a.x, b.y + 1.2f - o[1], b.z - a.z};
+        float[] o = {a.x, a.y + eye(a), a.z}, d = {b.x - a.x, b.y + (b.crouch ? .8f : 1.2f) - o[1], b.z - a.z};
         float len = (float) Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) + 1e-5f;
         for (int i = 0; i < 3; i++) d[i] /= len;
         return rayWall(o, d, len) >= len - .01f;

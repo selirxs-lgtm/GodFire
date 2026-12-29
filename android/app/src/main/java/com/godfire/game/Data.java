@@ -44,6 +44,25 @@ public final class Data {
         new Skin(CHAR, "Seragam Bayangan", 0, 0x20242c), new Skin(CHAR, "Seragam Jingga", 0, 0xe67e22),
         new Skin(CHAR, "Seragam Sakura", 1, 0xff6fa5), new Skin(CHAR, "Seragam Es", 2, 0x40e0ff), new Skin(CHAR, "Armor Dewa Api", 3, 0xffc107),
         new Skin(CROSS, "Crosshair Merah", 0, 0xff3b3b), new Skin(CROSS, "Crosshair Cyan", 1, 0x00e5ff), new Skin(CROSS, "Crosshair Emas", 2, 0xffd54a),
+        new Skin(CHAR, "Jaket Jalanan", 0, 0x4f8a5b), new Skin(CHAR, "Ninja Merah", 1, 0xb71c1c),
+        new Skin(CHAR, "Samurai Biru", 2, 0x1e4fd9), new Skin(CHAR, "Jas Mafia", 3, 0x2b2b33),
     };
+    /** Gaya baju: warna celana, jenis kepala (0 topi, 1 helm, 2 ikat kepala, 3 tudung, 4 fedora), warna aksen. */
+    public static int[] outfit(int skin) {
+        switch (skin) {
+            case 8: return new int[]{0x15171d, 3, 0x6a5acd};
+            case 9: return new int[]{0x4a3420, 0, 0xffab40};
+            case 10: return new int[]{0x3b1530, 2, 0xff6fa5};
+            case 11: return new int[]{0x1d4f66, 1, 0xb3f0ff};
+            case 12: return new int[]{0x5a2a05, 1, 0xff5a00};
+            case 16: return new int[]{0x2d4a7c, 0, 0xe8e8e8};
+            case 17: return new int[]{0x1a1a1f, 3, 0xff3030};
+            case 18: return new int[]{0x14244f, 1, 0xffc107};
+            case 19: return new int[]{0x17171c, 4, 0xc62828};
+            default: return new int[]{0x333a48, 0, 0xffc107};
+        }
+    }
+    /** Skin yang punya pola sendiri (senjata dan baju). */
+    public static boolean patterned(int skin) { return skin >= 0 && skin < SKINS.length && SKINS[skin].kind != CROSS; }
     public static final String[] BOT_NAMES = {"Rambo", "Joko", "Ucup", "Naga", "Elang", "Macan", "Kancil", "Bagas", "Raka", "Dewa", "Sinta", "Bima", "Gatot", "Arjuna", "Srikandi", "Petir", "Komodo", "Garuda", "Badak", "Hiu"};
 }

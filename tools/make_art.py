@@ -5,7 +5,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 RES = 'android/app/src/main/res'
-OUT = RES + '/drawable-nodpi/'
+OUT = 'art/'  # tidak ikut APK mentah; dikunci oleh tools/pack_art.py
+import os; os.makedirs(OUT, exist_ok=True)
 rng = np.random.default_rng(7); random.seed(7)
 
 def noise(n, cells):
@@ -245,7 +246,7 @@ def splash():
 splash().save(OUT + 'splash.png')
 ic = Image.new('RGB', (432, 432), (26, 10, 5)); d = ImageDraw.Draw(ic)
 flame(d, 216, 200, 4.2, (255, 90, 0)); flame(d, 216, 250, 2.2, (255, 213, 74)); title(ic, 362, 54)
-ic.save(OUT + 'icon.png')
+ic.save(RES + '/drawable-nodpi/icon.png')
 
 # ---------- musik latar (loop) ----------
 HZ, BPM = 22050, 128
@@ -299,3 +300,13 @@ def lobby_bg():
         d.line([(0, hz + k), (w, hz + k)], fill=(92, 45, 40), width=2); k = int(k * 1.45) + 3
     return im
 lobby_bg().save(OUT + 'lobby_bg.png')
+
+# ---------- pola baju tambahan ----------
+def cloth(base, line, step, diag):
+    im = img(shade(base, fbm(M, 6), .5) + rng.normal(0, 5, (M, M, 1))); d = ImageDraw.Draw(im)
+    for k in range(-M, M * 2, step):
+        d.line([(k, 0), (k + (M if diag else 0), M)], fill=tuple(int(v) for v in rgb(line)), width=step // 8)
+    return im
+for i, p in {16: cloth(0x4f8a5b, 0xdfe8da, 96, False), 17: cloth(0x8e1414, 0x2a0505, 64, True),
+             18: cloth(0x1e4fd9, 0xffc107, 128, True), 19: cloth(0x25252d, 0x8b8b99, 48, False)}.items():
+    p.resize((256, 256), Image.LANCZOS).save(OUT + f'pat_{i}.png')

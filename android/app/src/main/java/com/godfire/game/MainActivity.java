@@ -26,10 +26,9 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private Sfx sfx;
     private MediaPlayer music;
-    private int image(String name) { return getResources().getIdentifier(name, "drawable", getPackageName()); }
     private ImageView picture(ViewGroup parent, String name, int w, int h) {
         ImageView v = new ImageView(this);
-        v.setImageResource(image(name));
+        v.setImageBitmap(Art.get(name));
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         parent.addView(v, new LinearLayout.LayoutParams(dp(w), dp(h)));
         return v;
@@ -53,12 +52,13 @@ public class MainActivity extends Activity {
         }
         prefs = getSharedPreferences("godfire", MODE_PRIVATE);
         if (!prefs.contains("name")) prefs.edit().putString("name", "Player" + (100 + random.nextInt(900))).putInt("gold", 100).apply();
+        if (!Art.load(this)) { Toast.makeText(this, "Berkas game rusak atau diubah. Pasang ulang GodFire.", Toast.LENGTH_LONG).show(); finish(); return; }
         sfx = new Sfx(this);
         sfx.volume = prefs.getFloat("volume", .7f);
         music = MediaPlayer.create(this, R.raw.music);
         if (music != null) { music.setLooping(true); applyMusicVolume(); }
         ImageView splash = new ImageView(this);
-        splash.setImageResource(R.drawable.splash);
+        splash.setImageBitmap(Art.get("splash"));
         splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
         setContentView(splash);
         if (getIntent().getStringExtra("demo") == null) { ui.postDelayed(() -> { if (session == 0) home(); }, 1800); return; }
@@ -67,6 +67,9 @@ public class MainActivity extends Activity {
         if ("tdm".equals(demo) || "br".equals(demo)) { mode = demo.equals("br") ? Data.BR : Data.TDM; playBots(); }
         else if ("spin".equals(demo)) spinScreen();
         else if ("online".equals(demo)) playOnline();
+        else if ("hud".equals(demo)) hudScreen();
+        else if ("set".equals(demo)) settingsScreen();
+        else if ("baju".equals(demo)) { spinOutfit = true; spinScreen(); }
     }
 
     // ---------- komponen tampilan ----------
@@ -131,7 +134,7 @@ public class MainActivity extends Activity {
     private FrameLayout stage() {
         FrameLayout f = new FrameLayout(this);
         ImageView bg = new ImageView(this);
-        bg.setImageResource(R.drawable.lobby_bg);
+        bg.setImageBitmap(Art.get("lobby_bg"));
         bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         f.addView(bg);
         setContentView(f);
@@ -164,7 +167,7 @@ public class MainActivity extends Activity {
         FrameLayout f = stage();
         int rp = prefs.getInt("rp", 0), tier = Data.rankIndex(rp);
 
-        AvatarView avatar = new AvatarView(this, equipped(Data.GUN), equipped(Data.CHAR));
+        AvatarView avatar = new AvatarView(this, equipped(Data.GUN), equipped(Data.CHAR), false);
         FrameLayout.LayoutParams mid = new FrameLayout.LayoutParams(dp(330), -1, Gravity.CENTER);
         mid.setMargins(0, dp(52), 0, dp(14));
         f.addView(avatar, mid);
@@ -263,29 +266,62 @@ public class MainActivity extends Activity {
     private void settingsScreen() {
         LinearLayout c = screen();
         text(c, "PENGATURAN", 22, Color.WHITE);
+        button(c, "ATUR HUD (geser & ukuran tombol)", true, this::hudScreen);
         slider(c, "Sensitivitas", "sens", 1, .2f, 3);
         slider(c, "Sensitivitas scope", "ads", 1, .2f, 3);
-        slider(c, "Volume efek", "volume", .7f, 0, 1);
-        slider(c, "Volume musik", "music", .5f, 0, 1);
+        check(c, "Aim lengket (geser ke atas = bidik kepala)", "assist", true);
+        slider(c, "Kekuatan aim", "assist_power", .7f, .2f, 1);
         check(c, "Tembak otomatis saat membidik musuh", "autofire", true);
         check(c, "Balik arah atas/bawah", "invert", false);
+        slider(c, "Kejelasan tombol", "hud_alpha", 1, .3f, 1.8f);
+        slider(c, "Volume efek", "volume", .7f, 0, 1);
+        slider(c, "Volume musik", "music", .5f, 0, 1);
         button(c, "Simpan & Kembali", true, this::home);
+    }
+    private void hudScreen() {
+        leave();
+        inMenu = false;
+        FrameLayout f = new FrameLayout(this);
+        HudEditor editor = new HudEditor(this, prefs);
+        f.addView(editor);
+        LinearLayout bar = panel(f, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        LinearLayout r = row(bar);
+        button(r, "Kecilkan", false, () -> editor.resize(-.1f));
+        button(r, "Besarkan", false, () -> editor.resize(.1f));
+        button(r, "Reset", false, editor::reset);
+        button(r, "Selesai", true, this::settingsScreen);
+        setContentView(f);
+        immersive();
     }
 
     // ---------- spin & koleksi ----------
     private Set<String> owned() { return new HashSet<>(Arrays.asList(prefs.getString("owned", "").split(","))); }
     private int equipped(int kind) { return prefs.getInt("equip" + kind, -1); }
+    private boolean spinOutfit;
+    private boolean inTab(int skin) { return (Data.SKINS[skin].kind == Data.CHAR) == spinOutfit; }
+    /** Gambar hadiah: baju diperagakan karakter 3D, lainnya kartu senjata. */
     private void spinScreen() {
         LinearLayout c = screen();
-        TextView title = text(c, "SPIN SKIN   ·   Gold " + prefs.getInt("gold", 0), 20, 0xffffd54a);
-        ImageView reel = picture(c, "splash", 256, 144);
-        TextView prizeName = text(c, "Putar untuk dapat skin", 15, Color.WHITE);
+        LinearLayout tabs = row(c);
+        button(tabs, "SPIN SENJATA", !spinOutfit, () -> { spinOutfit = false; spinScreen(); });
+        button(tabs, "SPIN BAJU", spinOutfit, () -> { spinOutfit = true; spinScreen(); });
+        TextView title = text(c, "Gold " + prefs.getInt("gold", 0), 20, 0xffffd54a);
+        ImageView reel = null;
+        AvatarView model = null;
+        if (spinOutfit) {
+            model = new AvatarView(this, -1, equipped(Data.CHAR), true);
+            c.addView(model, new LinearLayout.LayoutParams(dp(200), dp(160)));
+        } else reel = picture(c, "splash", 256, 144);
+        final ImageView card = reel;
+        final AvatarView wearer = model;
+        TextView prizeName = text(c, spinOutfit ? "Putar untuk dapat baju" : "Putar untuk dapat skin senjata", 15, Color.WHITE);
         LinearLayout buttons = row(c);
         TextView msg = text(c, "Peluang: Biasa 60% · Langka 28% · Epik 10% · Legenda 2%", 12, 0xffaab2c5);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setGravity(Gravity.CENTER);
         boolean[] busy = {false};
+        final int screenId = session;
         button(buttons, "PUTAR (" + Data.SPIN_COST + " gold)", true, () -> {
             if (busy[0]) return;
             int gold = prefs.getInt("gold", 0);
@@ -293,8 +329,12 @@ public class MainActivity extends Activity {
             busy[0] = true;
             int roll = random.nextInt(100), rarity = 0;
             while (rarity < 3 && roll >= Data.RARITY_WEIGHT[rarity]) roll -= Data.RARITY_WEIGHT[rarity++];
-            List<Integer> pool = new ArrayList<>();
-            for (int i = 0; i < Data.SKINS.length; i++) if (Data.SKINS[i].rarity == rarity) pool.add(i);
+            List<Integer> pool = new ArrayList<>(), any = new ArrayList<>();
+            for (int i = 0; i < Data.SKINS.length; i++) {
+                if (!inTab(i)) continue;
+                any.add(i);
+                if (Data.SKINS[i].rarity == rarity) pool.add(i);
+            }
             int prize = pool.get(random.nextInt(pool.size()));
             Set<String> have = owned();
             boolean dup = have.contains(String.valueOf(prize));
@@ -302,22 +342,23 @@ public class MainActivity extends Activity {
             have.remove("");
             // hadiah disimpan dulu, animasi hanya tampilan
             prefs.edit().putInt("gold", gold - Data.SPIN_COST + (dup ? Data.DUP_REFUND : 0)).putString("owned", String.join(",", have)).apply();
-            title.setText("SPIN SKIN   ·   Gold " + (gold - Data.SPIN_COST));
+            title.setText("Gold " + (gold - Data.SPIN_COST));
             int[] n = {0};
             ui.post(new Runnable() {
                 public void run() {
+                    if (screenId != session) return;
                     n[0]++;
-                    Data.Skin s = Data.SKINS[n[0] < 22 ? random.nextInt(Data.SKINS.length) : prize];
-                    int shown = Arrays.asList(Data.SKINS).indexOf(s);
-                    reel.setImageResource(image("skin_" + shown));
+                    int shown = n[0] < 22 ? any.get(random.nextInt(any.size())) : prize;
+                    Data.Skin s = Data.SKINS[shown];
+                    if (wearer != null) wearer.wear(shown); else card.setImageBitmap(Art.get("skin_" + shown));
                     prizeName.setText(s.name + " · " + Data.RARITY[s.rarity]);
                     prizeName.setTextColor(Data.RARITY_COLOR[s.rarity]);
                     sfx.sound(3, .6f);
                     if (n[0] < 22) { ui.postDelayed(this, 50 + n[0] * n[0] / 2); return; }
                     busy[0] = false;
                     sfx.sound(2, 1);
-                    msg.setText(dup ? "Sudah punya, dikembalikan " + Data.DUP_REFUND + " gold." : "Skin baru! Pakai di koleksi bawah.");
-                    title.setText("SPIN SKIN   ·   Gold " + prefs.getInt("gold", 0));
+                    msg.setText(dup ? "Sudah punya, dikembalikan " + Data.DUP_REFUND + " gold." : "Dapat baru! Ketuk di koleksi untuk memakai.");
+                    title.setText("Gold " + prefs.getInt("gold", 0));
                     inventory(list);
                 }
             });
@@ -330,8 +371,10 @@ public class MainActivity extends Activity {
         list.removeAllViews();
         Set<String> have = owned();
         LinearLayout r = null;
+        int shown = 0;
         for (int i = 0; i < Data.SKINS.length; i++) {
-            if (i % 4 == 0) r = row(list);
+            if (!inTab(i)) continue;
+            if (shown++ % 4 == 0) r = row(list);
             final int id = i;
             Data.Skin s = Data.SKINS[i];
             boolean got = have.contains(String.valueOf(i)), used = equipped(s.kind) == i;
@@ -340,7 +383,12 @@ public class MainActivity extends Activity {
             card.setGravity(Gravity.CENTER);
             card.setPadding(dp(4), dp(4), dp(4), dp(4));
             card.setBackground(shape(used ? 0xff6a4a08 : 0xff171b26, used ? 0xffffb000 : s.color, dp(10)));
-            picture(card, "skin_" + i, 138, 78).setAlpha(got ? 1f : .35f);
+            View art;
+            if (s.kind == Data.CHAR) {
+                art = new AvatarView(this, -1, i, true);
+                card.addView(art, new LinearLayout.LayoutParams(dp(138), dp(104)));
+            } else art = picture(card, "skin_" + i, 138, 78);
+            art.setAlpha(got ? 1f : .35f);
             text(card, s.name, 11, Color.WHITE);
             text(card, used ? "DIPAKAI" : got ? "ketuk = pakai" : "terkunci", 10, Data.RARITY_COLOR[s.rarity]);
             card.setOnClickListener(v -> {
@@ -511,15 +559,16 @@ public class MainActivity extends Activity {
         g.sens = prefs.getFloat("sens", 1);
         g.adsSens = prefs.getFloat("ads", 1);
         g.autofire = prefs.getBoolean("autofire", true);
+        g.assist = prefs.getBoolean("assist", true) ? prefs.getFloat("assist_power", .7f) : 0;
         g.fx = sfx;
-        Renderer3D renderer = new Renderer3D(this, g);
+        Renderer3D renderer = new Renderer3D(g);
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(2);
         gl.setRenderer(renderer);
         int cross = equipped(Data.CROSS);
         FrameLayout frame = new FrameLayout(this);
         frame.addView(gl);
-        frame.addView(new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit));
+        frame.addView(new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit, prefs));
         setContentView(frame);
         immersive();
         applyMusicVolume();
@@ -610,5 +659,5 @@ public class MainActivity extends Activity {
         else if (inMenu) super.onBackPressed();
         else home();
     }
-    @Override protected void onDestroy() { leave(); sfx.release(); if (music != null) music.release(); super.onDestroy(); }
+    @Override protected void onDestroy() { leave(); if (sfx != null) sfx.release(); if (music != null) music.release(); super.onDestroy(); }
 }

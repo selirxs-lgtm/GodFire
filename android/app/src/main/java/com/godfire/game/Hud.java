@@ -1,6 +1,7 @@
 package com.godfire.game;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.*;
 import android.opengl.Matrix;
 import android.view.MotionEvent;
@@ -20,38 +21,31 @@ final class Hud extends View {
     private final Map<String, Bitmap> images = new HashMap<>();
     private Bitmap image(String name) {
         Bitmap b = images.get(name);
-        if (b == null) images.put(name, b = BitmapFactory.decodeResource(getResources(), getResources().getIdentifier(name, "drawable", getContext().getPackageName())));
+        if (b == null) images.put(name, b = Art.get(name));
         return b;
     }
+    private final SharedPreferences prefs;
+    private float alpha = 1;
     private float u = 1, knobX, knobY, stickX, stickY;
     private boolean stickOn;
 
     private static final class Touch { float x, y, sx, sy; String type; Touch(float x, float y, String t) { this.x = sx = x; this.y = sy = y; type = t; } }
 
-    Hud(Context c, Game game, Renderer3D renderer, boolean invert, int cross, Runnable onQuit) {
+    Hud(Context c, Game game, Renderer3D renderer, boolean invert, int cross, Runnable onQuit, SharedPreferences prefs) {
         super(c);
+        this.prefs = prefs; alpha = prefs.getFloat("hud_alpha", 1);
         this.game = game; this.renderer = renderer; this.invert = invert; this.cross = cross; this.onQuit = onQuit;
     }
 
-    /** Tata letak tombol dalam satuan u (tinggi layar = 390u). */
+    /** Tombol toko tetap; tombol lain mengikuti letak pilihan pemain. */
     private RectF rect(String id) {
         float w = getWidth() / u;
-        switch (id) {
-            case "fire": return r(w - 106, 236, 84, 84);
-            case "fire2": return r(18, 148, 58, 58);
-            case "jump": return r(w - 180, 302, 58, 58);
-            case "ads": return r(w - 88, 162, 58, 58);
-            case "reload": return r(w - 180, 227, 58, 58);
-            case "med": return r(w / 2 + 140, 338, 56, 44);
-            case "pick": return r(w - 340, 196, 140, 44);
-            case "slot0": return r(w / 2 - 130, 306, 84, 40);
-            case "slot1": return r(w / 2 - 42, 306, 84, 40);
-            case "slot2": return r(w / 2 + 46, 306, 84, 40);
-            case "quit": return r(142, 8, 40, 32);
-            default:
-                int k = Integer.parseInt(id.substring(3));
-                return r(w / 2 - 231 + (k % 3) * 156, 108 + (k / 3) * 68, 150, 64);
+        if (id.startsWith("buy")) {
+            int k = Integer.parseInt(id.substring(3));
+            return r(w / 2 - 231 + (k % 3) * 156, 108 + (k / 3) * 68, 150, 64);
         }
+        RectF b = HudLayout.get(prefs, id, w);
+        return r(b.left, b.top, b.width(), b.height());
     }
     private RectF r(float x, float y, float w, float h) { return new RectF(x * u, y * u, (x + w) * u, (y + h) * u); }
 
@@ -59,7 +53,7 @@ final class Hud extends View {
         if (!game.self.alive) return rect("quit").contains(x, y) ? "quit" : "watch";
         if (game.phase == Game.BUY && game.self.alive)
             for (int k = 0; k < Data.SHOP.length; k++) if (rect("buy" + k).contains(x, y)) return "buy" + k;
-        for (String id : new String[]{"fire", "fire2", "jump", "ads", "reload", "med", "pick", "slot0", "slot1", "slot2", "quit"}) {
+        for (String id : HudLayout.IDS) {
             if (id.equals("pick") && game.nearLoot() == null) continue;
             if (rect(id).contains(x, y)) return id;
         }
@@ -78,7 +72,8 @@ final class Hud extends View {
                 else if (id == null) {
                     if (x < getWidth() * .4f) { t.type = "move"; stickOn = true; stickX = x; stickY = y; }
                     else t.type = "look";
-                } else if (id.startsWith("fire")) { t.type = "fire"; game.fire = true; }
+                } else if (id.startsWith("fire")) { t.type = "fire"; game.fire = true; game.aiming = true; }
+                else if (id.equals("crouch")) game.toggleCrouch();
                 else if (id.equals("jump")) game.jump = true;
                 else if (id.equals("ads")) game.ads = !game.ads;
                 else if (id.equals("reload")) game.startReload();
@@ -112,7 +107,7 @@ final class Hud extends View {
     }
     private void release(Touch t) {
         if (t == null) return;
-        if (t.type.equals("fire")) game.fire = false;
+        if (t.type.equals("fire")) game.fire = game.aiming = false;
         if (t.type.equals("move")) { game.moveX = game.moveY = 0; knobX = knobY = 0; stickOn = false; }
     }
 
@@ -126,7 +121,8 @@ final class Hud extends View {
     private void fill(Canvas c, RectF r, int color, float round) { p.setStyle(Paint.Style.FILL); p.setColor(color); c.drawRoundRect(r, round * u, round * u, p); }
     private void button(Canvas c, String id, String label, boolean on, int color, float round) {
         RectF r = rect(id);
-        fill(c, r, on ? 0xbb965a00 : color, round);
+        int fillColor = on ? 0xbb965a00 : color;
+        fill(c, r, (fillColor & 0xffffff) | (int) ((fillColor >>> 24) * alpha) << 24, round);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(on ? 0xffffb000 : 0x66ffffff);
         c.drawRoundRect(r, round * u, round * u, p);
         text(c, label, r.centerX(), r.centerY() + 5 * u, 13, Color.WHITE, Paint.Align.CENTER);
@@ -166,7 +162,10 @@ final class Hud extends View {
             }
         }
         if (!scoped && s.alive) {
-            if (cross < 0) text(c, "+", cx, cy + 10 * u, 28, Color.WHITE, Paint.Align.CENTER);
+            if (game.locked() != null) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u); p.setColor(0xccff3030); c.drawCircle(cx, cy, 14 * u, p);
+            }
+            if (cross < 0) text(c, "+", cx, cy + 10 * u, 28, game.locked() != null ? 0xffff5050 : Color.WHITE, Paint.Align.CENTER);
             else c.drawBitmap(image("xh_" + cross), null, new RectF(cx - 17 * u, cy - 17 * u, cx + 17 * u, cy + 17 * u), p);
         }
         if (game.hitMark > 0) text(c, "✕", cx, cy + 15 * u, 40, game.headHit ? 0xffff4040 : Color.WHITE, Paint.Align.CENTER);
@@ -230,11 +229,12 @@ final class Hud extends View {
         button(c, "fire", "TEMBAK", false, 0xaae23c00, 42);
         button(c, "fire2", "TEMBAK", false, 0x77141822, 29);
         button(c, "jump", "LOMPAT", false, 0x77141822, 29);
+        button(c, "crouch", s.crouch ? "BERDIRI" : "JONGKOK", s.crouch, 0x77141822, 29);
         button(c, "ads", "SCOPE", game.ads, 0x77141822, 29);
         button(c, "reload", "RELOAD", false, 0x77141822, 29);
         button(c, "med", "", false, 0x77141822, 10);
         RectF med = rect("med");
-        c.drawBitmap(image("medkit"), null, new RectF(med.left + 8 * u, med.top + 4 * u, med.left + 44 * u, med.top + 40 * u), p);
+        c.drawBitmap(image("medkit"), null, new RectF(med.left + med.width() * .14f, med.top + med.height() * .09f, med.left + med.width() * .79f, med.bottom - med.height() * .09f), p);
         text(c, game.heal > 0 ? String.format("%.1f", game.heal) : "x" + s.meds, med.right - 4 * u, med.bottom - 5 * u, 12, Color.WHITE, Paint.Align.RIGHT);
         button(c, "slot0", s.w[0] < 0 ? "-" : Data.NAME[s.w[0]], s.cur == 0, 0x77141822, 10);
         button(c, "slot1", s.w[1] < 0 ? "-" : Data.NAME[s.w[1]], s.cur == 1, 0x77141822, 10);

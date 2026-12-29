@@ -1,8 +1,6 @@
 package com.godfire.game;
 
-import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.opengl.GLES20;
 import android.opengl.GLUtils;
 import android.opengl.GLSurfaceView;
@@ -24,17 +22,16 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     private final float[] proj = new float[16], view = new float[16], model = new float[16], mvp = new float[16], base = new float[16];
     private int program, uMvp, uModel, uEye, uTint, aPos, aNormal, aColor;
     private int cubeVbo, mapVbo, zoneVbo, zoneCount, width = 1, height = 1;
-    private float fov = 75, spin;
+    private float fov = 75, spin, eyeHeight = 1.6f;
     private final Map<Integer, float[]> smooth = new HashMap<>(); // x,y,z,fase jalan
     private final FloatBuffer line = buffer(12);
 
-    private final Context context;
     private int uScale, uTex, white;
     private final Map<String, Integer> textures = new HashMap<>();
     private final int[] mapStart = new int[5], mapLength = new int[5];
     private static final String[] MAP_TEX = {"tex_grass", "tex_brick", "tex_concrete", "tex_wood", "tex_leaves"};
 
-    Renderer3D(Context context, Game game) { this.context = context; this.game = game; }
+    Renderer3D(Game game) { this.game = game; }
 
     private int texture(String name) {
         Integer have = textures.get(name);
@@ -44,11 +41,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0]);
         Bitmap b;
         if (name.equals("white")) { b = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888); b.eraseColor(-1); }
-        else {
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inScaled = false;
-            b = BitmapFactory.decodeResource(context.getResources(), context.getResources().getIdentifier(name, "drawable", context.getPackageName()), o);
-        }
+        else b = Art.get(name);
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT);
@@ -205,7 +198,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         box(m, .24f, .02f, .08f, 0xffffffff, 0, .215f, 0);
         box(m, .08f, .02f, .24f, 0xffffffff, 0, .215f, 0);
     }
-    private boolean skinned(int skin) { return skin >= 0 && skin < 13; }
+    private boolean skinned(int skin) { return Data.patterned(skin); }
     private void part(float[] m, int skin, float w, float h, float d, float x, float y, float z) {
         if (skinned(skin)) use(texture("pat_" + skin));
         box(m, w, h, d, skinned(skin) ? 0xffffffff : 0xff2b2f36, x, y, z);
@@ -229,13 +222,14 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     private void draw() {
         Actor self = game.self, eye = game.viewer();
         float[] at = eye == self ? null : smooth.get(eye.id);
-        float ex = at == null ? eye.x : at[0], ey = (at == null ? eye.y : at[1]) + 1.6f, ez = at == null ? eye.z : at[2];
+        eyeHeight += (World.eye(eye) - eyeHeight) * .3f;
+        float ex = at == null ? eye.x : at[0], ey = (at == null ? eye.y : at[1]) + eyeHeight, ez = at == null ? eye.z : at[2];
         float want = game.ads ? (self.gun() == Data.SNIPER ? 22 : 52) : 75;
         fov += (want - fov) * .25f;
         Matrix.perspectiveM(proj, 0, fov, (float) width / height, .05f, 400);
         Matrix.setIdentityM(view, 0);
-        Matrix.rotateM(view, 0, (float) Math.toDegrees-eye.pitch, 1, 0, 0);
-        Matrix.rotateM(view, 0, (float) Math.toDegrees-eye.yaw, 0, 1, 0);
+        Matrix.rotateM(view, 0, (float) Math.toDegrees(-eye.pitch), 1, 0, 0);
+        Matrix.rotateM(view, 0, (float) Math.toDegrees(-eye.yaw), 0, 1, 0);
         Matrix.translateM(view, 0, -ex, -ey, -ez);
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
 
@@ -279,14 +273,36 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);
             float swing = (float) Math.sin(s[3]) * .25f;
-            box(m, .28f, .75f, .3f, 0xff333a48, -.17f, .37f, swing);
-            box(m, .28f, .75f, .3f, 0xff333a48, .17f, .37f, -swing);
+            int[] look = Data.outfit(a.skinChar);
+            int team = mate ? 0xff2f6fed : 0xffd63a3a, pants = 0xff000000 | look[0], accent = 0xff000000 | look[2];
+            float drop = a.crouch ? .42f : 0;
+            if (a.crouch) {
+                box(m, .28f, .36f, .3f, pants, -.17f, .18f, .12f);
+                box(m, .28f, .36f, .3f, pants, .17f, .18f, -.18f);
+                box(m, .62f, .2f, .5f, pants, 0, .4f, -.04f);
+            } else {
+                box(m, .28f, .75f, .3f, pants, -.17f, .37f, swing);
+                box(m, .28f, .75f, .3f, pants, .17f, .37f, -swing);
+            }
+            Matrix.translateM(m, 0, 0, -drop, 0);
             if (skinned(a.skinChar)) use(texture("pat_" + a.skinChar));
             box(m, .72f, .7f, .4f, shirt, 0, 1.1f, 0);
             box(m, .2f, .2f, .55f, shirt, .44f, 1.2f, -.2f);
+            box(m, .2f, .6f, .22f, shirt, -.46f, 1.12f, 0);
             use(white);
+            box(m, .76f, .09f, .44f, accent, 0, .8f, 0); // sabuk
             box(m, .44f, .44f, .44f, 0xffe0ac7e, 0, 1.68f, 0);
-            box(m, .48f, .14f, .48f, mate ? 0xff2f6fed : 0xffd63a3a, 0, 1.93f, 0);
+            box(m, .08f, .07f, .02f, 0xff16181e, -.1f, 1.72f, -.23f);
+            box(m, .08f, .07f, .02f, 0xff16181e, .1f, 1.72f, -.23f);
+            switch (look[1]) {
+                case 1: box(m, .52f, .2f, .52f, accent, 0, 1.94f, 0); box(m, .06f, .26f, .46f, accent, -.26f, 1.74f, .03f); box(m, .06f, .26f, .46f, accent, .26f, 1.74f, .03f); break;
+                case 2: box(m, .48f, .1f, .48f, accent, 0, 1.87f, 0); box(m, .44f, .06f, .44f, 0xff2a1a10, 0, 1.93f, 0); break;
+                case 3: box(m, .52f, .12f, .52f, pants, 0, 1.93f, 0); box(m, .5f, .46f, .1f, pants, 0, 1.7f, .24f); box(m, .46f, .16f, .04f, accent, 0, 1.57f, -.23f); break;
+                case 4: box(m, .66f, .05f, .66f, pants, 0, 1.91f, 0); box(m, .42f, .22f, .42f, pants, 0, 2.04f, 0); box(m, .44f, .06f, .44f, accent, 0, 1.96f, 0); break;
+                default: box(m, .48f, .14f, .48f, accent, 0, 1.93f, 0); box(m, .4f, .05f, .18f, accent, 0, 1.89f, -.3f);
+            }
+            box(m, .3f, .12f, .02f, team, 0, 1.3f, .21f); // tanda tim
+            box(m, .12f, .14f, .3f, team, -.46f, 1.34f, 0);
             Matrix.translateM(m, 0, .34f, 1.2f, -.4f);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.pitch), 1, 0, 0);
             gun(m, a.gun(), a.skinGun);
