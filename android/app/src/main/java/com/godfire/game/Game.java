@@ -1,0 +1,620 @@
+package com.godfire.game;
+
+import java.util.*;
+
+/**
+ * Satu pertandingan. Host (atau main offline) menghitung semuanya; klien hanya
+ * menggerakkan karakternya sendiri dan menerima keadaan dari host.
+ */
+public final class Game {
+    public static final int BUY = 0, PLAY = 1, ROUND_OVER = 2, DONE = 3;
+    public static final float BUY_TIME = 10, ROUND_TIME = 100, BR_TIME = 420;
+
+    public static final class Loot { public int id, kind; public float x, z; Loot(int id, int kind, float x, float z) { this.id = id; this.kind = kind; this.x = x; this.z = z; } }
+    public static final class Tracer { public float[] a, b; public float life = .08f; }
+    /** Efek untuk suara dan layar. */
+    public interface Fx { void sound(int kind, float volume); }
+
+    public final int mode, seed;
+    public final boolean host;
+    public final World world;
+    public Room room;
+    public final List<Actor> actors = new ArrayList<>();
+    public final List<Loot> loot = new ArrayList<>();
+    public final List<Tracer> tracers = new ArrayList<>();
+    public final LinkedList<String> feed = new LinkedList<>();
+    public Actor self;
+    public final int[] score = {0, 0};
+    public int round = 1, phase = PLAY;
+    public float phaseTime, time, zoneR;
+    public String toast = "", banner = "";
+    public float toastTime, hurt, hurtAngle, hitMark, kick;
+    public boolean headHit;
+    public Msg result;
+    public boolean hostLost;
+    public Fx fx = (k, v) -> { };
+
+    // input pemain lokal
+    public float moveX, moveY, sens = 1, adsSens = 1;
+    public boolean fire, ads, jump, autofire = true;
+    public float cool, reload, heal;
+
+    private final Random rnd = new Random();
+    private final int tier;
+    private int lootId = 1;
+    private float netTimer, silence, roundEndTimer;
+    private final Map<String, Actor> remote = new HashMap<>();
+    private final Map<String, Float> quiet = new HashMap<>();
+
+    /** Host. humans: nama, skin senjata, skin karakter, id jaringan ("" untuk pemain lokal). */
+    public Game(int mode, int seed, List<String[]> humans, int tier, boolean sameTeam, Room room) {
+        this.mode = mode; this.seed = seed; this.tier = tier; this.host = true; this.room = room;
+        world = new World(seed, mode == Data.BR ? 100 : 44);
+        List<String> names = new ArrayList<>(Arrays.asList(Data.BOT_NAMES));
+        Collections.shuffle(names, rnd);
+        int total = Math.max(mode == Data.BR ? 16 : 8, humans.size());
+        int[] count = {0, 0};
+        for (int i = 0; i < total; i++) {
+            Actor a = new Actor();
+            a.id = i;
+            a.bot = i >= humans.size();
+            if (a.bot) a.name = names.get(i % names.size()) + " [BOT]";
+            else {
+                String[] h = humans.get(i);
+                a.name = h[0]; a.skinGun = Integer.parseInt(h[1]); a.skinChar = Integer.parseInt(h[2]);
+                if (!h[3].isEmpty()) remote.put(h[3], a);
+            }
+            a.team = mode == Data.BR ? i : (!a.bot && sameTeam) ? 0 : count[0] <= count[1] ? 0 : 1;
+            if (mode == Data.TDM) count[a.team]++;
+            actors.add(a);
+        }
+        self = actors.get(0);
+        if (mode == Data.BR) {
+            for (Actor a : actors) spawnBr(a);
+            for (int i = 0; i < 90; i++) {
+                float[] p = world.freeSpot(rnd, 0, 0, world.size - 2);
+                float k = rnd.nextFloat();
+                int kind = k < .68f ? new int[]{Data.SMG, Data.AR, Data.AR, Data.SHOTGUN, Data.SNIPER}[rnd.nextInt(5)] : k < .84f ? Data.MED : Data.ARMOR;
+                loot.add(new Loot(lootId++, kind, p[0], p[1]));
+            }
+            zoneR = world.size * 1.45f;
+        } else startRound();
+    }
+
+    /** Klien, dari pesan START. */
+    public Game(Msg start, Room room) {
+        this.room = room; this.host = false; this.tier = 0;
+        mode = start.i[0]; seed = start.i[1];
+        world = new World(seed, mode == Data.BR ? 100 : 44);
+        int my = start.i[2], n = start.i[3], k = 4, f = 0;
+        for (int i = 0; i < n; i++) {
+            Actor a = new Actor();
+            a.id = i; a.name = start.s[i];
+            a.team = start.i[k++]; a.skinGun = start.i[k++]; a.skinChar = start.i[k++];
+            a.x = start.f[f++]; a.z = start.f[f++]; a.yaw = start.f[f++];
+            actors.add(a);
+        }
+        while (k + 1 < start.i.length) { loot.add(new Loot(start.i[k++], start.i[k++], start.f[f++], start.f[f++])); }
+        self = actors.get(my);
+        if (mode == Data.TDM) { phase = BUY; phaseTime = BUY_TIME; self.coins = Data.ROUND_COINS[0]; }
+        else zoneR = world.size * 1.45f;
+    }
+
+    public Msg startMsg(int actorIndex) {
+        List<Integer> ints = new ArrayList<>(Arrays.asList(mode, seed, actorIndex, actors.size()));
+        List<Float> floats = new ArrayList<>();
+        String[] names = new String[actors.size()];
+        for (Actor a : actors) {
+            names[a.id] = a.name;
+            Collections.addAll(ints, a.team, a.skinGun, a.skinChar);
+            Collections.addAll(floats, a.x, a.z, a.yaw);
+        }
+        for (Loot l : loot) { Collections.addAll(ints, l.id, l.kind); Collections.addAll(floats, l.x, l.z); }
+        int[] i = new int[ints.size()]; for (int k = 0; k < i.length; k++) i[k] = ints.get(k);
+        float[] f = new float[floats.size()]; for (int k = 0; k < f.length; k++) f[k] = floats.get(k);
+        Msg m = new Msg(Msg.START).i(i).f(f).s(names);
+        return m;
+    }
+
+    private void spawnBr(Actor a) {
+        float[] p = world.freeSpot(rnd, 0, 0, world.size - 2);
+        for (int t = 0; t < 30; t++) {
+            boolean near = false;
+            for (int k = 0; k < a.id; k++) if (Math.hypot(actors.get(k).x - p[0], actors.get(k).z - p[1]) < 30) near = true;
+            if (!near) break;
+            p = world.freeSpot(rnd, 0, 0, world.size - 2);
+        }
+        a.x = p[0]; a.z = p[1]; a.yaw = (float) Math.atan2(a.x, a.z); a.safe = 3;
+    }
+
+    // ---------- ronde 4 vs 4 ----------
+    private void startRound() {
+        phase = BUY; phaseTime = BUY_TIME;
+        int[] side = {0, 0};
+        for (Actor a : actors) {
+            if (!a.alive) { a.give(0, Data.PISTOL); a.give(1, -1); a.cur = 0; a.armor = 0; }
+            for (int s = 0; s < 2; s++) if (a.w[s] >= 0) a.ammo[s] = Data.MAG[a.w[s]];
+            a.alive = true; a.hp = 100; a.vy = 0; a.y = 0; a.target = null; a.goal = null;
+            a.coins += Data.ROUND_COINS[round - 1];
+            float sx = a.team == 0 ? -1 : 1;
+            float[] p = world.freeSpot(rnd, sx * (world.size - 6), (side[a.team]++ - 2) * 3f, 2);
+            a.x = p[0]; a.z = p[1]; a.yaw = sx > 0 ? (float) Math.PI / 2 : (float) -Math.PI / 2; a.pitch = 0;
+            if (a.bot) botShop(a);
+        }
+        Msg m = new Msg(Msg.ROUND);
+        int[] i = new int[1 + actors.size() * 4]; float[] f = new float[actors.size() * 3];
+        i[0] = round;
+        for (Actor a : actors) {
+            int k = 1 + a.id * 4;
+            i[k] = a.w[0]; i[k + 1] = a.w[1]; i[k + 2] = a.cur; i[k + 3] = a.coins;
+            f[a.id * 3] = a.x; f[a.id * 3 + 1] = a.z; f[a.id * 3 + 2] = a.yaw;
+        }
+        emit(m.i(i).f(f));
+        reload = heal = cool = 0;
+    }
+    private void botShop(Actor a) {
+        for (int w : new int[]{Data.SNIPER, Data.AR, Data.SHOTGUN, Data.SMG}) {
+            if (w == Data.SNIPER && rnd.nextFloat() > .3f) continue;
+            if (a.w[1] < 0 && a.coins >= Data.PRICE[w]) { buy(a, w); break; }
+        }
+        if (a.armor < 50 && a.coins >= Data.PRICE[Data.ARMOR]) buy(a, Data.ARMOR);
+    }
+    /** Hanya host. */
+    boolean buy(Actor a, int item) {
+        if (mode != Data.TDM || phase != BUY || !a.alive || item < Data.SMG || item > Data.ARMOR || a.coins < Data.PRICE[item]) return false;
+        if (item == Data.ARMOR && a.armor >= 100) return false;
+        if (item <= Data.SNIPER && (a.w[0] == item || a.w[1] == item)) return false;
+        a.coins -= Data.PRICE[item];
+        give(a, item);
+        return true;
+    }
+    private void give(Actor a, int kind) {
+        int slot = -1;
+        if (kind == Data.MED) a.meds++;
+        else if (kind == Data.ARMOR) a.armor = 100;
+        else {
+            slot = a.w[1] < 0 ? 1 : a.cur == 0 ? 1 : a.cur;
+            int old = a.w[slot];
+            if (mode == Data.BR && old > 0) addLoot(old, a.x, a.z);
+            a.give(slot, kind); a.cur = slot;
+        }
+        emit(new Msg(Msg.GOT).i(a.id, kind, slot));
+    }
+    private void endRound(int winner) {
+        phase = ROUND_OVER; roundEndTimer = 3.5f;
+        if (winner >= 0) {
+            score[winner]++;
+            for (Actor a : actors) if (a.team == winner) a.coins += Data.WIN_COINS;
+        }
+        emit(new Msg(Msg.ROUND_END).i(winner, score[0], score[1]));
+    }
+    private void checkRound() {
+        int[] alive = {0, 0}; float[] hp = {0, 0};
+        for (Actor a : actors) if (a.alive) { alive[a.team]++; hp[a.team] += a.hp; }
+        if (alive[0] == 0 || alive[1] == 0) endRound(alive[0] > 0 ? 0 : alive[1] > 0 ? 1 : -1);
+        else if (phaseTime <= 0) {
+            if (alive[0] != alive[1]) endRound(alive[0] > alive[1] ? 0 : 1);
+            else endRound(hp[0] == hp[1] ? -1 : hp[0] > hp[1] ? 0 : 1);
+        }
+    }
+
+    // ---------- aturan ----------
+    private void addLoot(int kind, float x, float z) {
+        if (loot.size() >= 140) return;
+        Loot l = new Loot(lootId++, kind, x, z);
+        loot.add(l);
+        emit(new Msg(Msg.LOOT_ADD).i(l.id, kind).f(x, z));
+    }
+    void takeLoot(Actor a, int id) {
+        if (mode != Data.BR || !a.alive) return;
+        for (Loot l : loot) {
+            if (l.id != id) continue;
+            if (Math.hypot(l.x - a.x, l.z - a.z) > 3.5) return;
+            loot.remove(l);
+            emit(new Msg(Msg.LOOT_DEL).i(id));
+            give(a, l.kind);
+            return;
+        }
+    }
+    void damage(Actor from, Actor to, float dmg, boolean head) {
+        if (phase != PLAY || !to.alive || from == to || from.team == to.team || to.safe > 0) return;
+        float d = dmg * (head ? 1.7f : 1);
+        if (to.armor > 0) { float absorbed = Math.min(to.armor, d * .5f); to.armor -= absorbed; d -= absorbed; }
+        to.hp -= d;
+        emit(new Msg(Msg.HURT).i(to.id, from.id, head ? 1 : 0).f(from.x, from.z));
+        if (to.hp <= 0) kill(to, from, head);
+    }
+    private void kill(Actor a, Actor by, boolean head) {
+        a.hp = 0; a.alive = false; a.deaths++;
+        if (by != null) { by.kills++; if (mode == Data.TDM) by.coins += Data.KILL_COINS; }
+        emit(new Msg(Msg.KILL).i(a.id, by == null ? -1 : by.id, head ? 1 : 0));
+        if (mode == Data.BR) {
+            int left = 0; for (Actor b : actors) if (b.alive) left++;
+            a.place = left + 1;
+            for (int s = 0; s < 2; s++) if (a.w[s] > 0) addLoot(a.w[s], a.x + rnd.nextFloat() - .5f, a.z + rnd.nextFloat() - .5f);
+            if (rnd.nextBoolean()) addLoot(Data.MED, a.x + 1, a.z);
+        }
+    }
+    private void finish() {
+        phase = DONE;
+        int winner = -1;
+        int[] kills = {0, 0};
+        if (mode == Data.TDM) {
+            for (Actor a : actors) kills[a.team] += a.kills;
+            if (score[0] != score[1]) winner = score[0] > score[1] ? 0 : 1;
+            else if (kills[0] != kills[1]) winner = kills[0] > kills[1] ? 0 : 1; // seri ronde: total kill
+        } else {
+            Actor best = null;
+            for (Actor a : actors) if (a.alive && (best == null || a.hp > best.hp)) best = a;
+            if (best != null) { best.place = 1; winner = best.team; }
+        }
+        int[] i = new int[3 + actors.size() * 3];
+        i[0] = winner; i[1] = score[0]; i[2] = score[1];
+        for (Actor a : actors) { i[3 + a.id * 3] = a.kills; i[4 + a.id * 3] = a.deaths; i[5 + a.id * 3] = a.place; }
+        result = new Msg(Msg.END).i(i);
+        emit(result);
+    }
+
+    // ---------- loop ----------
+    public synchronized void update(float dt) {
+        if (phase == DONE) return;
+        if (room != null) network(dt);
+        if (phase == DONE) return;
+        if (host) simulate(dt); else time += dt;
+        local(dt);
+        for (Iterator<Tracer> it = tracers.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
+        toastTime -= dt; hurt = Math.max(0, hurt - dt); hitMark = Math.max(0, hitMark - dt); kick = Math.max(0, kick - dt * 6);
+        if (room != null && (netTimer -= dt) <= 0) {
+            netTimer = .08f;
+            if (host) room.send(snapshot());
+            else room.send(new Msg(Msg.STATE).i(round, self.w[0], self.w[1], self.cur).f(self.x, self.y, self.z, self.yaw, self.pitch));
+        }
+    }
+
+    private void simulate(float dt) {
+        time += dt;
+        for (Actor a : actors) a.safe = Math.max(0, a.safe - dt);
+        if (mode == Data.TDM) {
+            if (phase == BUY) {
+                if ((phaseTime -= dt) <= 0) { phase = PLAY; phaseTime = ROUND_TIME; }
+                return;
+            }
+            if (phase == ROUND_OVER) {
+                if ((roundEndTimer -= dt) <= 0) {
+                    if (round >= Data.ROUNDS) finish();
+                    else { round++; startRound(); }
+                }
+                return;
+            }
+            phaseTime -= dt;
+        } else {
+            zoneR = Math.max(6, world.size * 1.45f - Math.max(0, time - 30) * (world.size * 1.4f / 240));
+            for (Actor a : actors)
+                if (a.alive && Math.hypot(a.x, a.z) > zoneR) {
+                    a.hp -= (3 + time / 40) * dt;
+                    if (a.hp <= 0) kill(a, null, false);
+                }
+        }
+        for (Actor a : actors) if (a.alive && a.bot) think(a, dt);
+        if (mode == Data.TDM) checkRound();
+        else {
+            int alive = 0, humans = 0;
+            for (Actor a : actors) if (a.alive) { alive++; if (!a.bot) humans++; }
+            if (alive <= 1 || humans == 0 || time >= BR_TIME) finish();
+        }
+    }
+
+    private void think(Actor a, float dt) {
+        a.think -= dt; a.cool -= dt;
+        if (a.think <= 0) {
+            a.think = .25f + rnd.nextFloat() * .15f;
+            Actor best = null; double bd = (mode == Data.BR ? 28 : 45) + tier * 4;
+            for (Actor b : actors) {
+                if (!b.alive || b.team == a.team) continue;
+                double d = Math.hypot(b.x - a.x, b.z - a.z);
+                if (d < bd && world.sees(a, b)) { best = b; bd = d; }
+            }
+            if (best != a.target) a.react = .75f - tier * .07f + rnd.nextFloat() * .3f;
+            a.target = best;
+            if (rnd.nextFloat() < .2f) a.strafe *= -1;
+            if (mode == Data.BR && Math.hypot(a.x, a.z) > zoneR * .85f) a.goal = new float[]{0, 0};
+            else if (best == null) {
+                Loot near = null; double ld = 18;
+                for (Loot l : loot) {
+                    if (l.kind == Data.MED ? a.hp > 70 : l.kind == Data.ARMOR ? a.armor > 50 : a.w[1] >= 0) continue;
+                    double d = Math.hypot(l.x - a.x, l.z - a.z);
+                    if (d < ld) { near = l; ld = d; }
+                }
+                if (near != null) { a.goal = new float[]{near.x, near.z}; if (ld < 1.6) takeLoot(a, near.id); }
+                else if (a.goal == null || Math.hypot(a.goal[0] - a.x, a.goal[1] - a.z) < 3 || rnd.nextFloat() < .03f) {
+                    Actor prey = null;
+                    if (mode == Data.TDM && rnd.nextFloat() < .6f)
+                        for (Actor b : actors) if (b.alive && b.team != a.team && (prey == null || rnd.nextBoolean())) prey = b;
+                    a.goal = prey != null ? new float[]{prey.x, prey.z}
+                            : world.freeSpot(rnd, 0, 0, mode == Data.BR ? Math.min(zoneR * .7f, world.size) : world.size * .7f);
+                }
+            }
+            if (a.hp < 45 && a.meds > 0 && best == null) { a.meds--; a.hp = Math.min(100, a.hp + 60); }
+        }
+        Actor t = a.target;
+        int g = a.gun();
+        float mx = 0, mz = 0, speed = 3.6f + tier * .25f;
+        if (t != null && t.alive) {
+            float dx = t.x - a.x, dz = t.z - a.z, d = (float) Math.hypot(dx, dz) + 1e-4f;
+            a.yaw = (float) Math.atan2(-dx, -dz);
+            a.pitch = (float) Math.atan2(t.y - a.y - .4f, d);
+            float want = g == Data.SHOTGUN ? 6 : g == Data.SNIPER ? 35 : 14;
+            float fwd = d > want ? 1 : d < want * .5f ? -1 : 0;
+            mx = dx / d * fwd - dz / d * a.strafe * .7f; mz = dz / d * fwd + dx / d * a.strafe * .7f;
+            a.react -= dt;
+            if (a.react <= 0 && a.cool <= 0 && d < Data.RANGE[g] && (mode == Data.TDM || time > 10)) botShoot(a, t, g);
+        } else if (a.goal != null) {
+            float dx = a.goal[0] - a.x, dz = a.goal[1] - a.z;
+            if (Math.hypot(dx, dz) > .8) {
+                if (a.detour > 0) { a.detour -= dt; dx = (float) Math.cos(a.dir); dz = (float) Math.sin(a.dir); }
+                float n = (float) Math.hypot(dx, dz); mx = dx / n; mz = dz / n;
+                a.yaw = (float) Math.atan2(-mx, -mz); a.pitch = 0;
+            }
+        }
+        boolean hit = world.move(a, mx * speed * dt, mz * speed * dt, dt);
+        if (hit && (mx != 0 || mz != 0)) {
+            if (a.ground && rnd.nextFloat() < .08f) a.vy = 7;
+            if (a.detour <= 0) { a.detour = .7f; a.dir = (float) Math.atan2(mz, mx) + (rnd.nextBoolean() ? 1.6f : -1.6f); a.strafe *= -1; }
+        }
+    }
+    private void botShoot(Actor a, Actor t, int g) {
+        if (a.ammo[a.cur] <= 0) { a.ammo[a.cur] = Data.MAG[g]; a.cool = Data.RELOAD[g]; return; }
+        a.ammo[a.cur]--;
+        a.cool = Data.RATE[g] * (g == Data.SMG || g == Data.AR ? 1.6f : 1.3f) + (rnd.nextFloat() < .12f ? .7f : 0);
+        float[] o = {a.x, a.y + 1.55f, a.z}, v = {t.x - o[0], t.y + 1.1f - o[1], t.z - o[2]};
+        float len = (float) Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) + 1e-4f;
+        float err = Math.max(.012f, .085f - tier * .012f) + Data.SPREAD[g];
+        float[] f = new float[3 + Data.PELLETS[g] * 3];
+        System.arraycopy(o, 0, f, 0, 3);
+        for (int p = 0; p < Data.PELLETS[g]; p++) {
+            float[] d = spread(v[0] / len, v[1] / len, v[2] / len, err);
+            float dist = world.rayWall(o, d, Data.RANGE[g]);
+            Actor target = null; boolean head = false;
+            for (Actor b : actors) {
+                if (!b.alive || b == a) continue;
+                float[] h = World.rayActor(b, o, d);
+                if (h[0] < dist) { dist = h[0]; target = b; head = h[1] > 0; }
+            }
+            for (int k = 0; k < 3; k++) f[3 + p * 3 + k] = o[k] + d[k] * dist;
+            if (target != null) damage(a, target, Data.DMG[g] * (.55f + tier * .06f), head);
+        }
+        emit(new Msg(Msg.SHOT).i(a.id, g).f(f));
+    }
+    private float[] spread(float x, float y, float z, float s) {
+        x += (rnd.nextFloat() - .5f) * 2 * s; y += (rnd.nextFloat() - .5f) * 2 * s; z += (rnd.nextFloat() - .5f) * 2 * s;
+        float n = (float) Math.sqrt(x * x + y * y + z * z);
+        return new float[]{x / n, y / n, z / n};
+    }
+
+    // ---------- pemain lokal ----------
+    private float[] forward() {
+        float cp = (float) Math.cos(self.pitch);
+        return new float[]{(float) -Math.sin(self.yaw) * cp, (float) Math.sin(self.pitch), (float) -Math.cos(self.yaw) * cp};
+    }
+    public synchronized void look(float dx, float dy, boolean invert) {
+        float k = .006f * (ads ? adsSens * (self.gun() == Data.SNIPER ? .35f : .7f) : sens);
+        self.yaw -= dx * k;
+        self.pitch = Math.max(-1.45f, Math.min(1.45f, self.pitch - dy * k * (invert ? -1 : 1)));
+    }
+    public synchronized void startReload() {
+        int g = self.gun();
+        if (reload <= 0 && self.ammo[self.cur] < Data.MAG[g]) { reload = Data.RELOAD[g]; fx.sound(3, .6f); }
+    }
+    public synchronized void swap(int slot) {
+        if (self.w[slot] >= 0 && slot != self.cur) { self.cur = slot; reload = 0; cool = .3f; ads = false; }
+    }
+    public synchronized Loot nearLoot() {
+        Loot best = null; double bd = 2.5;
+        for (Loot l : loot) { double d = Math.hypot(l.x - self.x, l.z - self.z); if (d < bd) { best = l; bd = d; } }
+        return best;
+    }
+    public synchronized void pickup() {
+        Loot l = nearLoot();
+        if (l == null || !self.alive) return;
+        if (host) takeLoot(self, l.id); else room.send(new Msg(Msg.PICK).i(l.id));
+    }
+    public synchronized void useMed() {
+        if (self.meds > 0 && heal <= 0 && self.alive && self.hp < 100) heal = 2.5f;
+    }
+    public synchronized void requestBuy(int item) {
+        if (phase != BUY) return;
+        if (host) { if (!buy(self, item)) say("Koin kurang / sudah punya"); }
+        else if (self.coins >= Data.PRICE[item]) room.send(new Msg(Msg.BUY).i(item));
+        else say("Koin kurang");
+    }
+    private boolean aimingAtEnemy() {
+        float[] o = {self.x, self.y + 1.6f, self.z}, d = forward();
+        float wall = world.rayWall(o, d, Data.RANGE[self.gun()]);
+        for (Actor a : actors) if (a.alive && a.team != self.team && World.rayActor(a, o, d)[0] < wall) return true;
+        return false;
+    }
+    void shoot() {
+        int g = self.gun();
+        if (self.ammo[self.cur] <= 0) { startReload(); return; }
+        self.ammo[self.cur]--; cool = Data.RATE[g]; heal = 0; kick = 1; fx.sound(g == Data.PISTOL || g == Data.SMG ? 0 : 1, 1);
+        float[] o = {self.x, self.y + 1.6f, self.z}, fw = forward();
+        float s = Data.SPREAD[g] * (ads ? .35f : g == Data.SNIPER ? 25 : 1);
+        float[] f = new float[3 + Data.PELLETS[g] * 3];
+        System.arraycopy(o, 0, f, 0, 3);
+        Map<Integer, Integer> hits = new HashMap<>();
+        for (int p = 0; p < Data.PELLETS[g]; p++) {
+            float[] d = spread(fw[0], fw[1], fw[2], s);
+            float dist = world.rayWall(o, d, Data.RANGE[g]);
+            Actor target = null; boolean head = false;
+            for (Actor a : actors) {
+                if (!a.alive || a == self) continue;
+                float[] h = World.rayActor(a, o, d);
+                if (h[0] < dist) { dist = h[0]; target = a; head = h[1] > 0; }
+            }
+            for (int k = 0; k < 3; k++) f[3 + p * 3 + k] = o[k] + d[k] * dist;
+            if (target != null && target.team != self.team) hits.merge(target.id * 2 + (head ? 1 : 0), 1, Integer::sum);
+        }
+        Msg shot = new Msg(Msg.SHOT).i(self.id, g).f(f);
+        addTracers(shot);
+        if (room != null) room.send(shot);
+        for (Map.Entry<Integer, Integer> h : hits.entrySet()) {
+            int id = h.getKey() / 2; boolean head = h.getKey() % 2 == 1;
+            if (host) for (int n = 0; n < h.getValue(); n++) damage(self, actors.get(id), Data.DMG[g], head);
+            else room.send(new Msg(Msg.HIT).i(id, g, head ? 1 : 0, h.getValue()));
+        }
+        self.pitch = Math.min(1.45f, self.pitch + (g == Data.SNIPER ? .03f : .006f));
+        if (self.ammo[self.cur] == 0) startReload();
+    }
+    private void local(float dt) {
+        cool -= dt;
+        if (!self.alive || phase == DONE) return;
+        float mx = moveX, my = moveY, len = (float) Math.hypot(mx, my);
+        if (len > 1) { mx /= len; my /= len; }
+        float speed = (ads || heal > 0 ? 3 : 6) * dt;
+        if (phase == BUY) speed = 0;
+        float sin = (float) Math.sin(self.yaw), cos = (float) Math.cos(self.yaw);
+        if (jump && self.ground && phase != BUY) self.vy = 7.2f;
+        jump = false;
+        world.move(self, (mx * cos - my * sin) * speed, (-mx * sin - my * cos) * speed, dt);
+        if (reload > 0 && (reload -= dt) <= 0) self.ammo[self.cur] = Data.MAG[self.gun()];
+        if (heal > 0 && (heal -= dt) <= 0) {
+            if (host) healActor(self); else room.send(new Msg(Msg.HEAL));
+            fx.sound(2, .7f);
+        }
+        if (phase != PLAY) return;
+        boolean auto = autofire && aimingAtEnemy();
+        if ((fire || auto) && cool <= 0 && reload <= 0) {
+            shoot();
+            int g = self.gun();
+            if ((g == Data.SNIPER || g == Data.SHOTGUN || g == Data.PISTOL) && !auto) fire = false;
+        }
+    }
+    private void healActor(Actor a) { if (a.meds > 0 && a.alive) { a.meds--; a.hp = Math.min(100, a.hp + 60); } }
+
+    // ---------- jaringan ----------
+    private void emit(Msg m) {
+        if (room != null) room.send(m);
+        present(m);
+    }
+    private void network(float dt) {
+        silence += dt;
+        for (Msg m; (m = room.inbox.poll()) != null; ) {
+            try {
+                if (host) fromClient(m); else fromHost(m);
+            } catch (RuntimeException ignored) { } // pesan rusak dari luar diabaikan
+            if (phase == DONE) return;
+        }
+        if (!host && (silence > 8 || room.lost())) { hostLost = true; phase = DONE; }
+        if (host) for (Iterator<Map.Entry<String, Actor>> it = remote.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Actor> e = it.next();
+            float q = quiet.getOrDefault(e.getKey(), 0f) + dt;
+            quiet.put(e.getKey(), q);
+            if (q > 8) { e.getValue().bot = true; e.getValue().name += " [BOT]"; it.remove(); }
+        }
+    }
+    private void fromClient(Msg m) {
+        Actor a = remote.get(m.from);
+        if (a == null) { if (m.type == Msg.HELLO) room.send(to(new Msg(Msg.BUSY), m.from)); return; }
+        quiet.put(m.from, 0f);
+        if (m.type == Msg.STATE && m.i[0] == round && a.alive) {
+            for (float v : m.f) if (Float.isNaN(v) || Math.abs(v) > 1000) return;
+            a.x = m.f[0]; a.y = m.f[1]; a.z = m.f[2]; a.yaw = m.f[3]; a.pitch = m.f[4];
+            if (m.i[3] >= 0 && m.i[3] < 2 && a.w[m.i[3]] >= 0) a.cur = m.i[3];
+        } else if (m.type == Msg.SHOT && a.alive && m.i[1] >= 0 && m.i[1] <= Data.SNIPER && m.f.length >= 6 && m.f.length <= 27) {
+            m.i[0] = a.id;
+            m.to = "";
+            room.send(m); // diteruskan ke pemain lain
+            addTracers(m);
+        } else if (m.type == Msg.HIT && a.alive) {
+            int g = m.i[1];
+            if (g != a.gun() || m.i[0] < 0 || m.i[0] >= actors.size()) return;
+            for (int n = 0; n < Math.min(m.i[3], Data.PELLETS[g]); n++) damage(a, actors.get(m.i[0]), Data.DMG[g], m.i[2] == 1);
+        } else if (m.type == Msg.PICK) takeLoot(a, m.i[0]);
+        else if (m.type == Msg.HEAL) healActor(a);
+        else if (m.type == Msg.BUY) buy(a, m.i[0]);
+        else if (m.type == Msg.LEAVE) { a.bot = true; a.name += " [BOT]"; remote.remove(m.from); }
+    }
+    private static Msg to(Msg m, String id) { m.to = id; return m; }
+    private Msg snapshot() {
+        int n = actors.size();
+        int[] i = new int[6 + n * 5]; float[] f = new float[3 + n * 7];
+        i[0] = round; i[1] = phase; i[2] = score[0]; i[3] = score[1]; i[4] = n;
+        f[0] = time; f[1] = phaseTime; f[2] = zoneR;
+        for (Actor a : actors) {
+            int k = 6 + a.id * 5, j = 3 + a.id * 7;
+            i[k] = a.alive ? 1 : 0; i[k + 1] = a.gun(); i[k + 2] = a.kills; i[k + 3] = a.coins; i[k + 4] = a.meds;
+            f[j] = a.x; f[j + 1] = a.y; f[j + 2] = a.z; f[j + 3] = a.yaw; f[j + 4] = a.pitch; f[j + 5] = a.hp; f[j + 6] = a.armor;
+        }
+        return new Msg(Msg.SNAP).i(i).f(f);
+    }
+    private void fromHost(Msg m) {
+        silence = 0;
+        switch (m.type) {
+            case Msg.SNAP:
+                round = m.i[0]; phase = m.i[1]; score[0] = m.i[2]; score[1] = m.i[3];
+                time = m.f[0]; phaseTime = m.f[1]; zoneR = m.f[2];
+                for (Actor a : actors) {
+                    int k = 6 + a.id * 5, j = 3 + a.id * 7;
+                    a.alive = m.i[k] == 1; a.kills = m.i[k + 2]; a.coins = m.i[k + 3]; a.meds = m.i[k + 4];
+                    a.hp = m.f[j + 5]; a.armor = m.f[j + 6];
+                    if (a != self) { a.x = m.f[j]; a.y = m.f[j + 1]; a.z = m.f[j + 2]; a.yaw = m.f[j + 3]; a.pitch = m.f[j + 4]; a.w[0] = m.i[k + 1]; a.cur = 0; }
+                }
+                return;
+            case Msg.SHOT: if (m.i[0] != self.id) present(m); return;
+            case Msg.ROUND:
+                round = m.i[0]; phase = BUY; phaseTime = BUY_TIME;
+                for (Actor a : actors) {
+                    int k = 1 + a.id * 4;
+                    a.give(0, m.i[k]); a.give(1, m.i[k + 1]); a.cur = m.i[k + 2]; a.coins = m.i[k + 3];
+                    a.x = m.f[a.id * 3]; a.z = m.f[a.id * 3 + 1]; a.yaw = m.f[a.id * 3 + 2]; a.y = 0; a.vy = 0; a.pitch = 0; a.alive = true; a.hp = 100;
+                }
+                reload = heal = cool = 0;
+                break;
+            case Msg.GOT: if (m.i[0] == self.id && m.i[2] >= 0) { self.give(m.i[2], m.i[1]); self.cur = m.i[2]; reload = 0; } break;
+            case Msg.KILL: actors.get(m.i[0]).alive = false; break;
+            case Msg.LOOT_ADD: loot.add(new Loot(m.i[0], m.i[1], m.f[0], m.f[1])); break;
+            case Msg.LOOT_DEL: for (Iterator<Loot> it = loot.iterator(); it.hasNext(); ) if (it.next().id == m.i[0]) it.remove(); break;
+            case Msg.END: result = m; phase = DONE; break;
+            default: break;
+        }
+        present(m);
+    }
+
+    // ---------- efek ----------
+    private void say(String t) { toast = t; toastTime = 2; }
+    private void addTracers(Msg m) {
+        for (int k = 3; k + 2 < m.f.length; k += 3) {
+            Tracer t = new Tracer();
+            t.a = new float[]{m.f[0], m.f[1] - .18f, m.f[2]};
+            t.b = new float[]{m.f[k], m.f[k + 1], m.f[k + 2]};
+            tracers.add(t);
+        }
+    }
+    private void present(Msg m) {
+        if (self == null) return;
+        switch (m.type) {
+            case Msg.SHOT: {
+                addTracers(m);
+                float d = (float) Math.hypot(m.f[0] - self.x, m.f[2] - self.z);
+                if (d < 70) fx.sound(m.i[1] == Data.PISTOL || m.i[1] == Data.SMG ? 0 : 1, .6f * (1 - d / 70));
+                break;
+            }
+            case Msg.HURT:
+                if (m.i[0] == self.id) { hurt = .5f; heal = 0; hurtAngle = (float) Math.atan2(-(m.f[0] - self.x), -(m.f[1] - self.z)) - self.yaw; fx.sound(4, .8f); }
+                if (m.i[1] == self.id) { hitMark = .15f; headHit = m.i[2] == 1; fx.sound(2, .5f); }
+                break;
+            case Msg.KILL: {
+                Actor v = actors.get(m.i[0]), k = m.i[1] < 0 ? null : actors.get(m.i[1]);
+                feed.addFirst(k == null ? v.name + " gugur di luar zona" : k.name + (m.i[2] == 1 ? "  ◎  " : "  ›  ") + v.name);
+                if (feed.size() > 4) feed.removeLast();
+                if (k == self) say("Kamu mengalahkan " + v.name);
+                if (v == self) { fire = false; ads = false; say("Kamu gugur"); }
+                break;
+            }
+            case Msg.GOT: if (m.i[0] == self.id) { say("Dapat " + Data.NAME[m.i[1]]); fx.sound(3, .8f); if (m.i[2] >= 0) reload = 0; } break;
+            case Msg.ROUND: banner = "RONDE " + m.i[0] + " / " + Data.ROUNDS; fire = false; ads = false; break;
+            case Msg.ROUND_END: banner = m.i[0] < 0 ? "RONDE SERI" : m.i[0] == self.team ? "RONDE DIMENANGKAN" : "RONDE KALAH"; break;
+            default: break;
+        }
+    }
+}

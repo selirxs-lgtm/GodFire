@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <application android:label="GodFire" android:icon="@drawable/icon" android:hardwareAccelerated="true">
+    <application android:label="GodFire" android:icon="@drawable/icon" android:hardwareAccelerated="true" android:allowBackup="true">
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|screenLayout|smallestScreenSize"

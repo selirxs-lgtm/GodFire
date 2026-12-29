@@ -1,0 +1,115 @@
+package com.godfire.game;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/** Peta, tabrakan, dan raycast. Seed yang sama menghasilkan peta yang sama di semua HP. */
+public final class World {
+    public static final class Box {
+        public final float x0, x1, y0, y1, z0, z1; public final int color;
+        Box(float x, float z, float w, float d, float h, int color, float y) {
+            x0 = x - w / 2; x1 = x + w / 2; y0 = y; y1 = y + h; z0 = z - d / 2; z1 = z + d / 2; this.color = color;
+        }
+    }
+    public final float size;
+    public final List<Box> boxes = new ArrayList<>();
+    private final List<float[]> spots = new ArrayList<>();
+    private static final float R = .42f, H = 1.8f;
+
+    public World(long seed, float size) {
+        this.size = size;
+        Random r = new Random(seed);
+        for (int s = -1; s <= 1; s += 2) { add(s * (size + 1), 0, 2, size * 2 + 4, 6, 0x4a5568); add(0, s * (size + 1), size * 2 + 4, 2, 6, 0x4a5568); }
+        boolean big = size > 60;
+        int[] house = {0xb5651d, 0x8d99ae, 0xa8763e, 0x6d597a};
+        for (int i = 0, made = 0, n = big ? 16 : 4; i < n * 8 && made < n; i++) {
+            float[] p = spot(r, 8); if (p == null) continue; made++;
+            float x = p[0], z = p[1]; int c = house[r.nextInt(4)];
+            for (int s = -1; s <= 1; s += 2) {
+                add(x - 3, z + s * 4, 3, .4f, 3.4f, c); add(x + 3, z + s * 4, 3, .4f, 3.4f, c);
+                add(x + s * 4.5f, z, .4f, 7.6f, 3.4f, c);
+            }
+            add(x - 2, z, 1.4f, 1.4f, 1, 0x7a5230);
+        }
+        for (int i = 0, made = 0, n = big ? 70 : 18; i < n * 8 && made < n; i++) {
+            float[] p = spot(r, 2.5f); if (p == null) continue; made++;
+            float k = r.nextFloat();
+            if (k < .5f) add(p[0], p[1], 2, 2, 1.1f, 0x9c6b30);
+            else if (k < .75f) add(p[0], p[1], 4, .8f, 2.4f, 0x718096);
+            else add(p[0], p[1], .8f, 4, 2.4f, 0x718096);
+        }
+        for (int i = 0, made = 0, n = big ? 90 : 10; i < n * 8 && made < n; i++) {
+            float[] p = spot(r, 1.5f); if (p == null) continue; made++;
+            add(p[0], p[1], .7f, .7f, 2.6f, 0x6b4226);
+            boxes.add(new Box(p[0], p[1], 2.6f, 2.6f, 1.8f, 0x2f7d32, 2.6f));
+        }
+    }
+    private void add(float x, float z, float w, float d, float h, int c) { boxes.add(new Box(x, z, w, d, h, c, 0)); }
+    private float[] spot(Random r, float rad) {
+        float x = (r.nextFloat() * 2 - 1) * (size - rad - 1), z = (r.nextFloat() * 2 - 1) * (size - rad - 1);
+        for (float[] p : spots) if (Math.hypot(p[0] - x, p[1] - z) <= p[2] + rad) return null;
+        spots.add(new float[]{x, z, rad});
+        return new float[]{x, z};
+    }
+
+    public boolean blocked(float x, float y, float z) {
+        for (Box b : boxes)
+            if (x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && y + H > b.y0 && y + .45f < b.y1) return true;
+        return false;
+    }
+    /** Gerakkan aktor; true kalau tertahan tembok. */
+    public boolean move(Actor a, float dx, float dz, float dt) {
+        boolean hit = false;
+        if (!blocked(a.x + dx, a.y, a.z)) a.x += dx; else hit = true;
+        if (!blocked(a.x, a.y, a.z + dz)) a.z += dz; else hit = true;
+        a.vy -= 20 * dt;
+        float ny = a.y + a.vy * dt, g = 0;
+        for (Box b : boxes)
+            if (a.x + R > b.x0 && a.x - R < b.x1 && a.z + R > b.z0 && a.z - R < b.z1 && b.y1 <= a.y + .46f && b.y1 > g) g = b.y1;
+        a.ground = ny <= g;
+        if (a.ground) { ny = g; a.vy = 0; }
+        a.y = ny;
+        return hit;
+    }
+
+    private static float slab(float[] o, float[] d, float x0, float x1, float y0, float y1, float z0, float z1) {
+        float t0 = 0, t1 = 1e9f;
+        for (int i = 0; i < 3; i++) {
+            float lo = i == 0 ? x0 : i == 1 ? y0 : z0, hi = i == 0 ? x1 : i == 1 ? y1 : z1;
+            if (Math.abs(d[i]) < 1e-7f) { if (o[i] < lo || o[i] > hi) return 1e9f; continue; }
+            float a = (lo - o[i]) / d[i], b = (hi - o[i]) / d[i];
+            if (a > b) { float t = a; a = b; b = t; }
+            if (a > t0) t0 = a;
+            if (b < t1) t1 = b;
+            if (t0 > t1) return 1e9f;
+        }
+        return t0;
+    }
+    public float rayWall(float[] o, float[] d, float max) {
+        float t = max;
+        if (d[1] < 0) t = Math.min(t, -o[1] / d[1]);
+        for (Box b : boxes) t = Math.min(t, slab(o, d, b.x0, b.x1, b.y0, b.y1, b.z0, b.z1));
+        return t;
+    }
+    /** {jarak, 1 kalau kena kepala} */
+    public static float[] rayActor(Actor a, float[] o, float[] d) {
+        float body = slab(o, d, a.x - .45f, a.x + .45f, a.y, a.y + 1.45f, a.z - .45f, a.z + .45f);
+        float head = slab(o, d, a.x - .28f, a.x + .28f, a.y + 1.45f, a.y + 2, a.z - .28f, a.z + .28f);
+        return head <= body ? new float[]{head, 1} : new float[]{body, 0};
+    }
+    public boolean sees(Actor a, Actor b) {
+        float[] o = {a.x, a.y + 1.6f, a.z}, d = {b.x - a.x, b.y + 1.2f - o[1], b.z - a.z};
+        float len = (float) Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) + 1e-5f;
+        for (int i = 0; i < 3; i++) d[i] /= len;
+        return rayWall(o, d, len) >= len - .01f;
+    }
+    public float[] freeSpot(Random r, float cx, float cz, float rad) {
+        for (int i = 0; i < 60; i++) {
+            float x = Math.max(-size + 2, Math.min(size - 2, cx + (r.nextFloat() * 2 - 1) * rad));
+            float z = Math.max(-size + 2, Math.min(size - 2, cz + (r.nextFloat() * 2 - 1) * rad));
+            if (!blocked(x, 0, z)) return new float[]{x, z};
+        }
+        return new float[]{cx, cz};
+    }
+}

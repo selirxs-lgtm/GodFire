@@ -17,5 +17,8 @@ android {
             keyPassword 'android'
         }
     }
-    sourceSets { main { assets.srcDirs = ['../../docs'] } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
 }

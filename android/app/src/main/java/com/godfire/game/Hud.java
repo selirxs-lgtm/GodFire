@@ -1,0 +1,246 @@
+package com.godfire.game;
+
+import android.content.Context;
+import android.graphics.*;
+import android.opengl.Matrix;
+import android.view.MotionEvent;
+import android.view.View;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Tombol sentuh dan informasi di atas layar 3D. */
+final class Hud extends View {
+    private final Game game;
+    private final Renderer3D renderer;
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final boolean invert;
+    private final int crossColor;
+    private final Runnable onQuit;
+    private final Map<Integer, Touch> touches = new HashMap<>();
+    private float u = 1, knobX, knobY, stickX, stickY;
+    private boolean stickOn;
+
+    private static final class Touch { float x, y, sx, sy; String type; Touch(float x, float y, String t) { this.x = sx = x; this.y = sy = y; type = t; } }
+
+    Hud(Context c, Game game, Renderer3D renderer, boolean invert, int crossColor, Runnable onQuit) {
+        super(c);
+        this.game = game; this.renderer = renderer; this.invert = invert; this.crossColor = crossColor; this.onQuit = onQuit;
+    }
+
+    /** Tata letak tombol dalam satuan u (tinggi layar = 390u). */
+    private RectF rect(String id) {
+        float w = getWidth() / u;
+        switch (id) {
+            case "fire": return r(w - 106, 236, 84, 84);
+            case "fire2": return r(18, 148, 58, 58);
+            case "jump": return r(w - 180, 302, 58, 58);
+            case "ads": return r(w - 88, 162, 58, 58);
+            case "reload": return r(w - 180, 227, 58, 58);
+            case "med": return r(w / 2 + 140, 338, 56, 44);
+            case "pick": return r(w - 340, 196, 140, 44);
+            case "slot0": return r(w / 2 - 130, 306, 126, 40);
+            case "slot1": return r(w / 2 + 4, 306, 126, 40);
+            case "quit": return r(142, 8, 40, 32);
+            default:
+                int k = Integer.parseInt(id.substring(3));
+                return r(w / 2 - 231 + (k % 3) * 156, 112 + (k / 3) * 66, 150, 58);
+        }
+    }
+    private RectF r(float x, float y, float w, float h) { return new RectF(x * u, y * u, (x + w) * u, (y + h) * u); }
+
+    private String hit(float x, float y) {
+        if (game.phase == Game.BUY && game.self.alive)
+            for (int k = 0; k < Data.SHOP.length; k++) if (rect("buy" + k).contains(x, y)) return "buy" + k;
+        for (String id : new String[]{"fire", "fire2", "jump", "ads", "reload", "med", "pick", "slot0", "slot1", "quit"}) {
+            if (id.equals("pick") && game.nearLoot() == null) continue;
+            if (rect(id).contains(x, y)) return id;
+        }
+        return null;
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        boolean quit = false;
+        synchronized (game) {
+            int action = e.getActionMasked(), index = e.getActionIndex(), pid = e.getPointerId(index);
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+                float x = e.getX(index), y = e.getY(index);
+                String id = hit(x, y);
+                Touch t = new Touch(x, y, "btn");
+                if (id == null) {
+                    if (x < getWidth() * .4f) { t.type = "move"; stickOn = true; stickX = x; stickY = y; }
+                    else t.type = "look";
+                } else if (id.startsWith("fire")) { t.type = "fire"; game.fire = true; }
+                else if (id.equals("jump")) game.jump = true;
+                else if (id.equals("ads")) game.ads = !game.ads;
+                else if (id.equals("reload")) game.startReload();
+                else if (id.equals("med")) game.useMed();
+                else if (id.equals("pick")) game.pickup();
+                else if (id.startsWith("slot")) game.swap(id.charAt(4) - '0');
+                else if (id.equals("quit")) quit = true;
+                else game.requestBuy(Data.SHOP[id.charAt(3) - '0']);
+                touches.put(pid, t);
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                for (int i = 0; i < e.getPointerCount(); i++) {
+                    Touch t = touches.get(e.getPointerId(i));
+                    if (t == null) continue;
+                    float x = e.getX(i), y = e.getY(i), dx = x - t.x, dy = y - t.y;
+                    t.x = x; t.y = y;
+                    if (t.type.equals("move")) {
+                        float ox = x - t.sx, oy = y - t.sy, len = (float) Math.hypot(ox, oy), max = 50 * u;
+                        if (len > max) { ox *= max / len; oy *= max / len; }
+                        knobX = ox; knobY = oy; game.moveX = ox / max; game.moveY = -oy / max;
+                    } else if (!t.type.equals("btn")) game.look(dx / u, dy / u, invert);
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+                release(touches.remove(pid));
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                for (Touch t : touches.values()) release(t);
+                touches.clear();
+            }
+        }
+        if (quit) onQuit.run();
+        return true;
+    }
+    private void release(Touch t) {
+        if (t == null) return;
+        if (t.type.equals("fire")) game.fire = false;
+        if (t.type.equals("move")) { game.moveX = game.moveY = 0; knobX = knobY = 0; stickOn = false; }
+    }
+
+    private void text(Canvas c, String s, float x, float y, float size, int color, Paint.Align align) {
+        p.setStyle(Paint.Style.FILL); p.setTextSize(size * u); p.setTextAlign(align); p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setShadowLayer(3 * u, 0, u, 0xff000000);
+        p.setColor(color);
+        c.drawText(s, x, y, p);
+        p.clearShadowLayer();
+    }
+    private void fill(Canvas c, RectF r, int color, float round) { p.setStyle(Paint.Style.FILL); p.setColor(color); c.drawRoundRect(r, round * u, round * u, p); }
+    private void button(Canvas c, String id, String label, boolean on, int color, float round) {
+        RectF r = rect(id);
+        fill(c, r, on ? 0xbb965a00 : color, round);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(on ? 0xffffb000 : 0x66ffffff);
+        c.drawRoundRect(r, round * u, round * u, p);
+        text(c, label, r.centerX(), r.centerY() + 5 * u, 13, Color.WHITE, Paint.Align.CENTER);
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        u = getHeight() / 390f;
+        synchronized (game) { paint(c); }
+        postInvalidateDelayed(16);
+    }
+    private void paint(Canvas c) {
+        float W = getWidth(), H = getHeight(), cx = W / 2, cy = H / 2;
+        Actor s = game.self;
+        int g = s.gun();
+        boolean scoped = game.ads && g == Data.SNIPER && s.alive;
+        if (scoped) {
+            Path ring = new Path();
+            ring.setFillType(Path.FillType.EVEN_ODD);
+            ring.addRect(0, 0, W, H, Path.Direction.CW); ring.addCircle(cx, cy, H * .37f, Path.Direction.CW);
+            p.setStyle(Paint.Style.FILL); p.setColor(Color.BLACK); c.drawPath(ring, p);
+            c.drawRect(0, cy - u / 2, W, cy + u / 2, p); c.drawRect(cx - u / 2, 0, cx + u / 2, H, p);
+        }
+        if (game.hurt > 0) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(50 * u); p.setColor(Color.argb((int) (game.hurt * 200), 200, 0, 0));
+            c.drawRect(0, 0, W, H, p);
+            p.setStrokeWidth(7 * u); p.setColor(0xffff3030);
+            c.drawArc(cx - 95 * u, cy - 95 * u, cx + 95 * u, cy + 95 * u, (float) Math.toDegrees(-game.hurtAngle) - 120, 60, false, p);
+        }
+        // nama teman satu tim
+        if (game.mode == Data.TDM) {
+            float[] v = new float[4];
+            for (Actor a : game.actors) {
+                if (!a.alive || a == s || a.team != s.team) continue;
+                Matrix.multiplyMV(v, 0, renderer.viewProj, 0, new float[]{a.x, a.y + 2.3f, a.z, 1}, 0);
+                if (v[3] <= .1f) continue;
+                text(c, a.name, (v[0] / v[3] + 1) * cx, (1 - v[1] / v[3]) * cy, 10, 0xff8fd0ff, Paint.Align.CENTER);
+            }
+        }
+        if (!scoped && s.alive) text(c, "+", cx, cy + 10 * u, 28, crossColor, Paint.Align.CENTER);
+        if (game.hitMark > 0) text(c, "✕", cx, cy + 15 * u, 40, game.headHit ? 0xffff4040 : Color.WHITE, Paint.Align.CENTER);
+
+        // peta kecil
+        float ms = 124 * u, mx = 8 * u, k = ms / (game.world.size * 2), size = game.world.size;
+        fill(c, new RectF(mx, mx, mx + ms, mx + ms), 0x77000000, 8);
+        p.setColor(0x55ffffff);
+        for (World.Box b : game.world.boxes) if (b.y0 == 0 && b.y1 > 2)
+            c.drawRect(mx + Math.max(0, b.x0 + size) * k, mx + Math.max(0, b.z0 + size) * k, mx + Math.min(size * 2, b.x1 + size) * k, mx + Math.min(size * 2, b.z1 + size) * k, p);
+        if (game.mode == Data.BR) {
+            c.save(); c.clipRect(mx, mx, mx + ms, mx + ms);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u); p.setColor(0xffff7a2f);
+            c.drawCircle(mx + size * k, mx + size * k, game.zoneR * k, p);
+            c.restore();
+        }
+        p.setStyle(Paint.Style.FILL);
+        for (Actor a : game.actors) {
+            if (!a.alive || a == s || game.mode != Data.TDM || a.team != s.team) continue;
+            p.setColor(0xff4aa8ff); c.drawCircle(mx + (a.x + size) * k, mx + (a.z + size) * k, 2.5f * u, p);
+        }
+        c.save();
+        c.translate(mx + (s.x + size) * k, mx + (s.z + size) * k);
+        c.rotate((float) Math.toDegrees(-s.yaw));
+        Path arrow = new Path(); arrow.moveTo(0, -6 * u); arrow.lineTo(4 * u, 4 * u); arrow.lineTo(-4 * u, 4 * u); arrow.close();
+        p.setStyle(Paint.Style.FILL); p.setColor(0xffffd54a); c.drawPath(arrow, p);
+        c.restore();
+
+        // info atas
+        int left = (int) Math.max(0, game.mode == Data.TDM ? game.phaseTime : Game.BR_TIME - game.time);
+        String clock = left / 60 + ":" + (left % 60 < 10 ? "0" : "") + left % 60;
+        if (game.mode == Data.TDM) {
+            text(c, String.valueOf(game.score[s.team]), cx - 90 * u, 24 * u, 22, 0xff6db8ff, Paint.Align.CENTER);
+            text(c, String.valueOf(game.score[1 - s.team]), cx + 90 * u, 24 * u, 22, 0xffff6b6b, Paint.Align.CENTER);
+            text(c, "Ronde " + game.round + "/" + Data.ROUNDS + "  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
+            int mine = 0, theirs = 0;
+            for (Actor a : game.actors) if (a.alive) { if (a.team == s.team) mine++; else theirs++; }
+            text(c, mine + " hidup  vs  " + theirs + " hidup", cx, 38 * u, 11, Color.WHITE, Paint.Align.CENTER);
+        } else {
+            int alive = 0; for (Actor a : game.actors) if (a.alive) alive++;
+            text(c, "Sisa " + alive + "  ·  Kill " + s.kills + "  ·  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
+            if (s.alive && Math.hypot(s.x, s.z) > game.zoneR) text(c, "MASUK ZONA!", cx, 40 * u, 16, 0xffff6b6b, Paint.Align.CENTER);
+        }
+        float fy = 50 * u;
+        for (String line : game.feed) { text(c, line, W - 10 * u, fy, 11, Color.WHITE, Paint.Align.RIGHT); fy += 15 * u; }
+        if (game.toastTime > 0) text(c, game.toast, cx, H * .3f, 15, 0xffffd54a, Paint.Align.CENTER);
+
+        // tombol
+        if (stickOn) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u); p.setColor(0x88ffffff); c.drawCircle(stickX, stickY, 55 * u, p); }
+        float bx = stickOn ? stickX : 100 * u, by = stickOn ? stickY : H - 100 * u;
+        p.setStyle(Paint.Style.FILL); p.setColor(0x66ffffff); c.drawCircle(bx + knobX, by + knobY, 20 * u, p);
+        button(c, "fire", "TEMBAK", false, 0xaae23c00, 42);
+        button(c, "fire2", "TEMBAK", false, 0x77141822, 29);
+        button(c, "jump", "LOMPAT", false, 0x77141822, 29);
+        button(c, "ads", "SCOPE", game.ads, 0x77141822, 29);
+        button(c, "reload", "RELOAD", false, 0x77141822, 29);
+        button(c, "med", game.heal > 0 ? String.format("%.1f", game.heal) : "✚ " + s.meds, false, 0x77141822, 10);
+        button(c, "slot0", s.w[0] < 0 ? "-" : Data.NAME[s.w[0]], s.cur == 0, 0x77141822, 10);
+        button(c, "slot1", s.w[1] < 0 ? "-" : Data.NAME[s.w[1]], s.cur == 1, 0x77141822, 10);
+        button(c, "quit", "✕", false, 0x77141822, 8);
+        Game.Loot near = s.alive ? game.nearLoot() : null;
+        if (near != null) button(c, "pick", "AMBIL " + Data.NAME[near.kind], false, 0xcc3a2c00, 10);
+
+        float hx = cx - 130 * u;
+        text(c, "❤ " + (int) Math.ceil(Math.max(0, s.hp)), hx, 364 * u, 14, Color.WHITE, Paint.Align.LEFT);
+        text(c, game.reload > 0 ? "ISI ULANG..." : s.ammo[s.cur] + " / ∞", hx + 260 * u, 364 * u, 14, Color.WHITE, Paint.Align.RIGHT);
+        fill(c, new RectF(hx, 368 * u, hx + 260 * u, 374 * u), 0x88000000, 3);
+        fill(c, new RectF(hx, 368 * u, hx + 260 * u * Math.max(0, Math.min(100, s.armor)) / 100, 374 * u), 0xff3fa9ff, 3);
+        fill(c, new RectF(hx, 376 * u, hx + 260 * u, 385 * u), 0x88000000, 3);
+        fill(c, new RectF(hx, 376 * u, hx + 260 * u * Math.max(0, Math.min(100, s.hp)) / 100, 385 * u), 0xff4cd964, 3);
+
+        if (game.phase == Game.BUY) {
+            fill(c, new RectF(cx - 243 * u, 50 * u, cx + 243 * u, 246 * u), 0xdd11131b, 14);
+            text(c, game.banner + "  ·  TOKO (" + (int) Math.ceil(game.phaseTime) + " dtk)", cx, 74 * u, 16, 0xffff8a3d, Paint.Align.CENTER);
+            text(c, "Koin pertandingan: " + s.coins, cx, 98 * u, 15, 0xffffd54a, Paint.Align.CENTER);
+            for (int i = 0; i < Data.SHOP.length; i++) {
+                int item = Data.SHOP[i];
+                RectF r = rect("buy" + i);
+                boolean owned = s.w[0] == item || s.w[1] == item || (item == Data.ARMOR && s.armor >= 100);
+                boolean can = s.coins >= Data.PRICE[item] && !owned;
+                fill(c, r, owned ? 0xff1d5c2a : can ? 0xff2c3348 : 0xff1c1f29, 10);
+                text(c, Data.NAME[item], r.centerX(), r.top + 24 * u, 15, can || owned ? Color.WHITE : 0xff777777, Paint.Align.CENTER);
+                text(c, owned ? "DIMILIKI" : Data.PRICE[item] + " koin", r.centerX(), r.top + 45 * u, 12, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
+            }
+        } else if (game.phase == Game.ROUND_OVER) {
+            text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
+        }
+    }
+}

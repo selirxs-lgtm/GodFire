@@ -1,45 +1,470 @@
 package com.godfire.game;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputFilter;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
+import android.widget.*;
+import java.util.*;
 
+/** Menu, profil (rank, gold, skin), spin, lobby online, dan layar hasil. */
 public class MainActivity extends Activity {
-    private WebView web;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Random random = new Random();
+    private SharedPreferences prefs;
+    private Sfx sfx;
+    private int mode = Data.TDM, session;
+    private boolean sameTeam, inMenu = true;
+    private String code = "";
+    private Game game;
+    private Room room;
+    private GLSurfaceView gl;
+    private volatile boolean running;
 
-    @Override
-    protected void onCreate(Bundle b) {
+    @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        web = new WebView(this);
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        web.setWebChromeClient(new WebChromeClient());
-        setContentView(web);
-        try (InputStream in = getAssets().open("index.html")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[65536];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            web.loadDataWithBaseURL("https://godfire.local/", out.toString("UTF-8"), "text/html", "UTF-8", null);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+        prefs = getSharedPreferences("godfire", MODE_PRIVATE);
+        if (!prefs.contains("name")) prefs.edit().putString("name", "Player" + (100 + random.nextInt(900))).putInt("gold", 100).apply();
+        sfx = new Sfx(this);
+        sfx.volume = prefs.getFloat("volume", .7f);
+        home();
+        String demo = getIntent().getStringExtra("demo"); // dipakai tes otomatis
+        if ("tdm".equals(demo) || "br".equals(demo)) { mode = demo.equals("br") ? Data.BR : Data.TDM; playBots(); }
+        else if ("spin".equals(demo)) spinScreen();
+    }
+
+    // ---------- komponen tampilan ----------
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private LinearLayout screen() {
+        leave();
+        inMenu = false;
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xff4a1a05, 0xff0d0f14, 0xff0d0f14}));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER);
+        col.setPadding(dp(14), dp(10), dp(14), dp(10));
+        scroll.addView(col);
+        setContentView(scroll);
+        return col;
+    }
+    private TextView text(ViewGroup parent, String s, float size, int color) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(6), dp(3), dp(6), dp(3));
+        parent.addView(t);
+        return t;
+    }
+    private static GradientDrawable shape(int color, int stroke, float radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color); d.setCornerRadius(radius); d.setStroke(2, stroke);
+        return d;
+    }
+    private Button button(ViewGroup parent, String label, boolean primary, Runnable action) {
+        Button b = new Button(this);
+        b.setText(label); b.setTextColor(Color.WHITE); b.setAllCaps(false); b.setTextSize(primary ? 17 : 14);
+        b.setBackground(shape(primary ? 0xffe2520a : 0xff232838, primary ? 0xffffb000 : 0xff3b425a, dp(10)));
+        b.setPadding(dp(18), dp(4), dp(18), dp(4));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(46));
+        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        parent.addView(b, lp);
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+    private LinearLayout row(ViewGroup parent) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER);
+        parent.addView(r);
+        return r;
+    }
+    private EditText field(ViewGroup parent, String value, String hint, int max) {
+        EditText e = new EditText(this);
+        e.setText(value); e.setHint(hint); e.setSingleLine(); e.setGravity(Gravity.CENTER);
+        e.setTextColor(Color.WHITE); e.setHintTextColor(0xff777f95); e.setTextSize(14);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        parent.addView(e, new LinearLayout.LayoutParams(dp(220), -2));
+        return e;
+    }
+
+    // ---------- menu ----------
+    private void home() {
+        LinearLayout c = screen();
+        inMenu = true;
+        text(c, "GODFIRE", 40, 0xffffb000).setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+        int rp = prefs.getInt("rp", 0);
+        text(c, "Rank " + Data.rankLabel(rp) + "   ·   Gold " + prefs.getInt("gold", 0) + "   ·   Menang " + prefs.getInt("wins", 0) + "/" + prefs.getInt("games", 0), 14, 0xffffd54a);
+        LinearLayout inputs = row(c);
+        EditText name = field(inputs, prefs.getString("name", "Player"), "Nama", 14);
+        EditText room = field(inputs, code, "Kode room (opsional)", 8);
+        Runnable keep = () -> {
+            String n = name.getText().toString().trim();
+            if (!n.isEmpty()) prefs.edit().putString("name", n).apply();
+            code = room.getText().toString().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        };
+        LinearLayout modes = row(c);
+        button(modes, (mode == Data.TDM ? "● " : "") + "4 VS 4", mode == Data.TDM, () -> { keep.run(); mode = Data.TDM; home(); });
+        button(modes, (mode == Data.BR ? "● " : "") + "BATTLE ROYALE", mode == Data.BR, () -> { keep.run(); mode = Data.BR; home(); });
+        LinearLayout play = row(c);
+        button(play, "MAIN ONLINE", true, () -> { keep.run(); playOnline(); });
+        button(play, "LAWAN BOT", true, () -> { keep.run(); playBots(); });
+        LinearLayout more = row(c);
+        button(more, "Spin & Skin", false, () -> { keep.run(); spinScreen(); });
+        button(more, "Pengaturan", false, () -> { keep.run(); settingsScreen(); });
+    }
+
+    private void slider(ViewGroup parent, String label, String key, float def, float min, float max) {
+        LinearLayout r = row(parent);
+        TextView t = text(r, "", 14, Color.WHITE);
+        t.setMinWidth(dp(200));
+        SeekBar s = new SeekBar(this);
+        r.addView(s, new LinearLayout.LayoutParams(dp(260), dp(40)));
+        s.setMax(100);
+        float value = prefs.getFloat(key, def);
+        s.setProgress(Math.round((value - min) / (max - min) * 100));
+        t.setText(String.format(Locale.US, "%s: %.2f", label, value));
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int p, boolean user) {
+                float v = min + (max - min) * p / 100f;
+                prefs.edit().putFloat(key, v).apply();
+                t.setText(String.format(Locale.US, "%s: %.2f", label, v));
+                if (key.equals("volume")) sfx.volume = v;
+            }
+            public void onStartTrackingTouch(SeekBar bar) { }
+            public void onStopTrackingTouch(SeekBar bar) { }
+        });
+    }
+    private void check(ViewGroup parent, String label, String key, boolean def) {
+        CheckBox b = new CheckBox(this);
+        b.setText(label); b.setTextColor(Color.WHITE); b.setChecked(prefs.getBoolean(key, def));
+        b.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean(key, on).apply());
+        parent.addView(b, new LinearLayout.LayoutParams(-2, -2));
+    }
+    private void settingsScreen() {
+        LinearLayout c = screen();
+        text(c, "PENGATURAN", 22, Color.WHITE);
+        slider(c, "Sensitivitas", "sens", 1, .2f, 3);
+        slider(c, "Sensitivitas scope", "ads", 1, .2f, 3);
+        slider(c, "Volume", "volume", .7f, 0, 1);
+        check(c, "Tembak otomatis saat membidik musuh", "autofire", true);
+        check(c, "Balik arah atas/bawah", "invert", false);
+        button(c, "Simpan & Kembali", true, this::home);
+    }
+
+    // ---------- spin & koleksi ----------
+    private Set<String> owned() { return new HashSet<>(Arrays.asList(prefs.getString("owned", "").split(","))); }
+    private int equipped(int kind) { return prefs.getInt("equip" + kind, -1); }
+    private void spinScreen() {
+        LinearLayout c = screen();
+        TextView title = text(c, "SPIN SKIN   ·   Gold " + prefs.getInt("gold", 0), 20, 0xffffd54a);
+        TextView reel = text(c, "?", 20, Color.WHITE);
+        reel.setBackground(shape(0xff171b26, 0xffffb000, dp(14)));
+        reel.setMinWidth(dp(230)); reel.setMinHeight(dp(64));
+        LinearLayout buttons = row(c);
+        TextView msg = text(c, "Peluang: Biasa 60% · Langka 28% · Epik 10% · Legenda 2%", 12, 0xffaab2c5);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setGravity(Gravity.CENTER);
+        boolean[] busy = {false};
+        button(buttons, "PUTAR (" + Data.SPIN_COST + " gold)", true, () -> {
+            if (busy[0]) return;
+            int gold = prefs.getInt("gold", 0);
+            if (gold < Data.SPIN_COST) { msg.setText("Gold kurang. Menangkan pertandingan dulu."); return; }
+            busy[0] = true;
+            int roll = random.nextInt(100), rarity = 0;
+            while (rarity < 3 && roll >= Data.RARITY_WEIGHT[rarity]) roll -= Data.RARITY_WEIGHT[rarity++];
+            List<Integer> pool = new ArrayList<>();
+            for (int i = 0; i < Data.SKINS.length; i++) if (Data.SKINS[i].rarity == rarity) pool.add(i);
+            int prize = pool.get(random.nextInt(pool.size()));
+            Set<String> have = owned();
+            boolean dup = have.contains(String.valueOf(prize));
+            have.add(String.valueOf(prize));
+            have.remove("");
+            // hadiah disimpan dulu, animasi hanya tampilan
+            prefs.edit().putInt("gold", gold - Data.SPIN_COST + (dup ? Data.DUP_REFUND : 0)).putString("owned", String.join(",", have)).apply();
+            title.setText("SPIN SKIN   ·   Gold " + (gold - Data.SPIN_COST));
+            int[] n = {0};
+            ui.post(new Runnable() {
+                public void run() {
+                    n[0]++;
+                    Data.Skin s = Data.SKINS[n[0] < 22 ? random.nextInt(Data.SKINS.length) : prize];
+                    reel.setText(s.name + "\n" + Data.RARITY[s.rarity]);
+                    reel.setTextColor(Data.RARITY_COLOR[s.rarity]);
+                    sfx.sound(3, .6f);
+                    if (n[0] < 22) { ui.postDelayed(this, 50 + n[0] * n[0] / 2); return; }
+                    busy[0] = false;
+                    sfx.sound(2, 1);
+                    msg.setText(dup ? "Sudah punya, dikembalikan " + Data.DUP_REFUND + " gold." : "Skin baru! Pakai di koleksi bawah.");
+                    title.setText("SPIN SKIN   ·   Gold " + prefs.getInt("gold", 0));
+                    inventory(list);
+                }
+            });
+        });
+        button(buttons, "Kembali", false, this::home);
+        c.addView(list);
+        inventory(list);
+    }
+    private void inventory(LinearLayout list) {
+        list.removeAllViews();
+        Set<String> have = owned();
+        LinearLayout r = null;
+        for (int i = 0; i < Data.SKINS.length; i++) {
+            if (i % 4 == 0) r = row(list);
+            final int id = i;
+            Data.Skin s = Data.SKINS[i];
+            boolean got = have.contains(String.valueOf(i)), used = equipped(s.kind) == i;
+            Button b = button(r, s.name + (used ? "\nDIPAKAI" : got ? "\nketuk = pakai" : "\nterkunci"), false, () -> {
+                if (!owned().contains(String.valueOf(id))) return;
+                prefs.edit().putInt("equip" + Data.SKINS[id].kind, used ? -1 : id).apply();
+                inventory(list);
+            });
+            b.setTextSize(11);
+            b.setBackground(shape(used ? 0xff4a3208 : 0xff171b26, s.color, dp(10)));
+            b.setAlpha(got ? 1 : .45f);
+            b.getLayoutParams().width = dp(150);
+            b.getLayoutParams().height = dp(56);
         }
     }
 
-    @Override
-    public void onWindowFocusChanged(boolean focus) {
-        super.onWindowFocusChanged(focus);
-        if (focus) getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+    // ---------- main ----------
+    private String[] me(String netId) {
+        return new String[]{prefs.getString("name", "Player"), String.valueOf(equipped(Data.GUN)), String.valueOf(equipped(Data.CHAR)), netId};
+    }
+    private int tier() { return Data.rankIndex(prefs.getInt("rp", 0)); }
+    private void playBots() {
+        leave();
+        List<String[]> humans = new ArrayList<>();
+        humans.add(me(""));
+        start(new Game(mode, random.nextInt(), humans, tier(), false, null));
+    }
+
+    private void lobby(String status, List<String> players, Runnable startNow) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xff0d0f14);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setPadding(dp(14), dp(20), dp(14), dp(14));
+        scroll.addView(c);
+        setContentView(scroll);
+        text(c, status, 18, Color.WHITE);
+        for (String n : players) text(c, n, 14, 0xff8fd0ff);
+        if (startNow != null && mode == Data.TDM) {
+            CheckBox box = new CheckBox(this);
+            box.setText("Semua pemain satu tim"); box.setTextColor(Color.WHITE); box.setChecked(sameTeam);
+            box.setOnCheckedChangeListener((v, on) -> sameTeam = on);
+            c.addView(box, new LinearLayout.LayoutParams(-2, -2));
+        }
+        LinearLayout r = row(c);
+        if (startNow != null) button(r, "MULAI SEKARANG", true, startNow);
+        button(r, "Batal", false, this::home);
+    }
+
+    private void playOnline() {
+        leave();
+        inMenu = false;
+        final int my = session;
+        final int wanted = mode;
+        final String roomCode = code;
+        final String[] info = me("");
+        lobby("Mencari pemain...", Collections.singletonList(info[0]), null);
+        new Thread(() -> {
+            try {
+                Msg hello = new Msg(Msg.HELLO).s(info[0]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]));
+                Room found = Room.find(wanted, roomCode, hello);
+                ui.post(() -> {
+                    if (my != session) { found.close(); return; }
+                    room = found;
+                    if (found.host) hostLobby(my, roomCode); else clientLobby(my);
+                });
+            } catch (Exception e) {
+                ui.post(() -> { if (my == session) lobby("Tidak bisa tersambung online. Cek internet, atau kembali dan pilih LAWAN BOT.", new ArrayList<>(), null); });
+            }
+        }).start();
+    }
+    private void hostLobby(int my, String roomCode) {
+        List<String[]> humans = new ArrayList<>();
+        humans.add(me(""));
+        int capacity = mode == Data.BR ? 16 : 8;
+        int[] ticks = {0};
+        boolean[] started = {false};
+        Runnable[] begin = new Runnable[1];
+        Runnable redraw = () -> {
+            List<String> names = new ArrayList<>();
+            for (String[] h : humans) names.add(h[0]);
+            lobby(roomCode.isEmpty() ? "Menunggu pemain... mulai dalam " + Math.max(0, 20 - ticks[0] / 5) + " dtk (slot kosong diisi bot)"
+                    : "Room " + roomCode + " · ajak teman, lalu tekan Mulai", names, begin[0]);
+        };
+        begin[0] = () -> {
+            if (my != session || started[0]) return;
+            started[0] = true;
+            Game g = new Game(mode, random.nextInt(), humans, tier(), sameTeam, room);
+            for (int i = 1; i < humans.size(); i++) {
+                Msg m = g.startMsg(i);
+                m.to = humans.get(i)[3];
+                room.send(m);
+            }
+            start(g);
+        };
+        redraw.run();
+        ui.post(new Runnable() {
+            public void run() {
+                if (my != session || started[0]) return;
+                boolean changed = false;
+                for (Msg m; (m = room.inbox.poll()) != null; ) {
+                    String id = m.from;
+                    if (m.type == Msg.LEAVE) changed |= humans.removeIf(h -> h[3].equals(id));
+                    if (m.type != Msg.HELLO || m.s.length < 1 || m.i.length < 2) continue;
+                    Msg reply = new Msg(humans.size() < capacity ? Msg.WELCOME : Msg.BUSY);
+                    reply.to = id;
+                    room.send(reply);
+                    if (reply.type == Msg.WELCOME && humans.stream().noneMatch(h -> h[3].equals(id))) {
+                        String n = m.s[0].length() > 14 ? m.s[0].substring(0, 14) : m.s[0];
+                        humans.add(new String[]{n, String.valueOf(m.i[0]), String.valueOf(m.i[1]), id});
+                        changed = true;
+                    }
+                }
+                ticks[0]++;
+                room.beacon();
+                if (ticks[0] % 5 == 0) {
+                    String[] names = new String[humans.size()];
+                    for (int i = 0; i < names.length; i++) names[i] = humans.get(i)[0];
+                    room.send(new Msg(Msg.LOBBY).s(names));
+                }
+                if (roomCode.isEmpty() && ticks[0] >= 100) { begin[0].run(); return; }
+                if (changed || (roomCode.isEmpty() && ticks[0] % 5 == 0)) redraw.run();
+                ui.postDelayed(this, 200);
+            }
+        });
+    }
+    private void clientLobby(int my) {
+        lobby("Tersambung. Menunggu host memulai...", new ArrayList<>(), null);
+        ui.post(new Runnable() {
+            int silent;
+            public void run() {
+                if (my != session) return;
+                silent++;
+                for (Msg m; (m = room.inbox.poll()) != null; ) {
+                    silent = 0;
+                    if (m.type == Msg.LOBBY) lobby("Tersambung. Menunggu host memulai...", Arrays.asList(m.s), null);
+                    else if (m.type == Msg.START) {
+                        try {
+                            Game g = new Game(m, room);
+                            mode = g.mode;
+                            start(g);
+                            return;
+                        } catch (RuntimeException ignored) { }
+                    }
+                }
+                if (silent > 40) { lobby("Host keluar. Kembali lalu coba lagi.", new ArrayList<>(), null); return; }
+                ui.postDelayed(this, 200);
+            }
+        });
+    }
+
+    private void start(Game g) {
+        game = g;
+        inMenu = false;
+        g.sens = prefs.getFloat("sens", 1);
+        g.adsSens = prefs.getFloat("ads", 1);
+        g.autofire = prefs.getBoolean("autofire", true);
+        g.fx = sfx;
+        Renderer3D renderer = new Renderer3D(g);
+        gl = new GLSurfaceView(this);
+        gl.setEGLContextClientVersion(2);
+        gl.setRenderer(renderer);
+        int cross = equipped(Data.CROSS);
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(gl);
+        frame.addView(new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross < 0 ? Color.WHITE : Data.SKINS[cross].color, this::askQuit));
+        setContentView(frame);
+        immersive();
+        running = true;
+        final int my = session;
+        new Thread(() -> {
+            long last = System.nanoTime();
+            while (running && my == session) {
+                long now = System.nanoTime();
+                g.update(Math.min(.1f, (now - last) / 1e9f));
+                last = now;
+                if (g.phase == Game.DONE) { ui.post(() -> { if (my == session) result(g); }); return; }
+                try { Thread.sleep(16); } catch (InterruptedException e) { return; }
+            }
+        }).start();
+    }
+    private void leave() {
+        session++;
+        running = false;
+        if (room != null) {
+            if (!room.host) room.send(new Msg(Msg.LEAVE));
+            room.close();
+            room = null;
+        }
+        if (gl != null) { gl.onPause(); gl = null; }
+        game = null;
+    }
+    private void askQuit() {
+        new AlertDialog.Builder(this).setMessage("Keluar dari pertandingan?")
+                .setPositiveButton("Keluar", (d, w) -> home()).setNegativeButton("Lanjut", null)
+                .setOnDismissListener(d -> immersive()).show();
+    }
+
+    private void result(Game g) {
+        if (g.hostLost) { LinearLayout c = screen(); text(c, "Koneksi ke host terputus, pertandingan dibatalkan.", 18, Color.WHITE); button(c, "LANJUT", true, this::home); return; }
+        Msg r = g.result;
+        int me = g.self.id, n = g.actors.size();
+        int winner = r.i[0], kills = r.i[3 + me * 3], deaths = r.i[4 + me * 3], place = r.i[5 + me * 3];
+        boolean tdm = g.mode == Data.TDM;
+        boolean win = tdm ? winner == g.self.team : place == 1;
+        boolean draw = tdm && winner < 0;
+        int gold = 0, rp;
+        if (win) { gold = (tdm ? 100 : 150) + kills * 5; rp = (tdm ? 25 : 40) + Math.min(10, kills * 2); }
+        else if (draw) rp = 0;
+        else if (!tdm && place > 0 && place <= 4) rp = 10 + Math.min(10, kills * 2);
+        else rp = -15 + Math.min(10, kills);
+        int before = prefs.getInt("rp", 0), after = Math.max(0, before + rp);
+        prefs.edit().putInt("rp", after).putInt("gold", prefs.getInt("gold", 0) + gold)
+                .putInt("games", prefs.getInt("games", 0) + 1).putInt("wins", prefs.getInt("wins", 0) + (win ? 1 : 0)).apply();
+        LinearLayout c = screen();
+        text(c, win ? "KAMU MENANG!" : draw ? "SERI" : !tdm && place > 0 ? "Peringkat #" + place : "KALAH", 28, 0xffffb000);
+        if (tdm) text(c, "Skor ronde " + r.i[1 + g.self.team] + " - " + r.i[2 - g.self.team], 16, Color.WHITE);
+        text(c, "Kill " + kills + " · Mati " + deaths, 15, Color.WHITE);
+        text(c, "+" + gold + " gold · " + (after - before >= 0 ? "+" : "") + (after - before) + " RP · " + Data.rankLabel(after), 15, 0xffffd54a);
+        if (Data.rankIndex(after) > Data.rankIndex(before)) text(c, "Naik ke " + Data.RANKS[Data.rankIndex(after)] + "!", 18, 0xffff8a3d);
+        List<Actor> table = new ArrayList<>(g.actors);
+        table.sort((a, b) -> r.i[3 + b.id * 3] - r.i[3 + a.id * 3]);
+        for (Actor a : table.subList(0, Math.min(8, n)))
+            text(c, a.name + "   " + r.i[3 + a.id * 3] + " kill / " + r.i[4 + a.id * 3] + " mati", 12,
+                    a.id == me ? 0xffffd54a : tdm && a.team == g.self.team ? 0xff6db8ff : 0xffff8a8a);
+        button(c, "LANJUT", true, this::home);
+        sfx.sound(win ? 2 : 4, 1);
+    }
+
+    // ---------- siklus hidup ----------
+    private void immersive() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) immersive(); }
+    @Override protected void onPause() { super.onPause(); if (gl != null) gl.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (gl != null) gl.onResume(); }
+    @Override public void onBackPressed() {
+        if (game != null && game.phase != Game.DONE) askQuit();
+        else if (inMenu) super.onBackPressed();
+        else home();
+    }
+    @Override protected void onDestroy() { leave(); sfx.release(); super.onDestroy(); }
 }
