@@ -96,11 +96,17 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         cubeVbo = vbo(cube);
 
         World w = game.world;
-        float[] map = new float[(w.boxes.size() + 1) * 36 * 9];
+        int tiles = (int) (w.size / 4);
+        float[] map = new float[(w.boxes.size() * 36 + tiles * tiles * 6) * 9];
         int off = 0;
         for (int mat = 0; mat < 5; mat++) {
             mapStart[mat] = off / 9;
-            if (mat == 0) off = writeQuad(map, off, -w.size, -w.size, w.size, w.size, 0xffffffff);
+            if (mat == 0) {
+                float cell = w.size * 2 / tiles;
+                for (int i = 0; i < tiles; i++)
+                    for (int k = 0; k < tiles; k++)
+                        off = writeQuad(map, off, -w.size + i * cell, -w.size + k * cell, -w.size + (i + 1) * cell, -w.size + (k + 1) * cell, 0xffffffff);
+            }
             else for (World.Box b : w.boxes) {
                 if (material(b.color) != mat) continue;
                 // warna asli dicampur putih supaya teksturnya tetap terlihat
