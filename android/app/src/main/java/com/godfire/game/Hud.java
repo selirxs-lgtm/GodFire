@@ -133,6 +133,39 @@ final class Hud extends View {
         synchronized (game) { paint(c); }
         postInvalidateDelayed(16);
     }
+    private final float[] world4 = new float[4], screen = new float[4];
+    /** Titik dunia ke layar; false kalau di belakang kamera. */
+    private float[] project(float x, float y, float z) {
+        world4[0] = x; world4[1] = y; world4[2] = z; world4[3] = 1;
+        Matrix.multiplyMV(screen, 0, renderer.viewProj, 0, world4, 0);
+        if (screen[3] <= .1f) return null;
+        return new float[]{(screen[0] / screen[3] + 1) * getWidth() / 2f, (1 - screen[1] / screen[3]) * getHeight() / 2f};
+    }
+    private void esp(Canvas c, Actor s) {
+        Cheats k = game.cheats;
+        if (k.get(Cheats.VIS, 5)) for (Game.Loot l : game.loot) {
+            float[] at = project(l.x, .8f, l.z);
+            if (at != null) text(c, Data.NAME[l.kind], at[0], at[1], 9, 0xffffd54a, Paint.Align.CENTER);
+        }
+        for (Actor a : game.actors) {
+            if (!a.alive || a == s || a.team == s.team) continue;
+            float[] feet = project(a.x, a.y, a.z), top = project(a.x, a.y + (a.crouch ? 1.45f : 2.05f), a.z);
+            if (feet == null || top == null) continue;
+            float h = Math.max(4 * u, feet[1] - top[1]), half = h * .26f, x = top[0];
+            if (k.get(Cheats.VIS, 4)) { p.setStrokeWidth(u); p.setColor(0xaaff4040); c.drawLine(getWidth() / 2f, 0, x, top[1], p); }
+            if (k.get(Cheats.VIS, 0)) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * u); p.setColor(0xffff3030);
+                c.drawRect(x - half, top[1], x + half, feet[1], p);
+                p.setStyle(Paint.Style.FILL);
+            }
+            if (k.get(Cheats.VIS, 3)) {
+                fill(c, new RectF(x - half - 6 * u, top[1], x - half - 2 * u, feet[1]), 0x99000000, 1);
+                fill(c, new RectF(x - half - 6 * u, feet[1] - h * Math.max(0, Math.min(100, a.hp)) / 100, x - half - 2 * u, feet[1]), 0xff4cd964, 1);
+            }
+            if (k.get(Cheats.VIS, 1)) text(c, a.name, x, top[1] - 4 * u, 10, Color.WHITE, Paint.Align.CENTER);
+            if (k.get(Cheats.VIS, 2)) text(c, (int) Math.hypot(a.x - s.x, a.z - s.z) + " m", x, feet[1] + 12 * u, 10, 0xffffd54a, Paint.Align.CENTER);
+        }
+    }
     private void paint(Canvas c) {
         float W = getWidth(), H = getHeight(), cx = W / 2, cy = H / 2;
         Actor s = game.self;
@@ -161,6 +194,7 @@ final class Hud extends View {
                 text(c, a.name, (v[0] / v[3] + 1) * cx, (1 - v[1] / v[3]) * cy, 10, 0xff8fd0ff, Paint.Align.CENTER);
             }
         }
+        esp(c, s);
         if (!scoped && s.alive) {
             if (game.locked() != null) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u); p.setColor(0xccff3030); c.drawCircle(cx, cy, 14 * u, p);
@@ -183,6 +217,10 @@ final class Hud extends View {
             c.restore();
         }
         p.setStyle(Paint.Style.FILL);
+        if (game.cheats.get(Cheats.VIS, 6)) for (Actor a : game.actors) {
+            if (!a.alive || a == s || a.team == s.team) continue;
+            p.setColor(0xffff3030); c.drawCircle(mx + (a.x + size) * k, mx + (a.z + size) * k, 2.5f * u, p);
+        }
         for (Actor a : game.actors) {
             if (!a.alive || a == s || game.mode != Data.TDM || a.team != s.team) continue;
             p.setColor(0xff4aa8ff); c.drawCircle(mx + (a.x + size) * k, mx + (a.z + size) * k, 2.5f * u, p);

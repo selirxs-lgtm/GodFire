@@ -37,6 +37,9 @@ public class MainActivity extends Activity {
     private int mode = Data.TDM, session;
     private boolean sameTeam, inMenu = true;
     private String code = "";
+    private boolean custom, fillBots = true, joining, adminUnlocked;
+    private final Cheats cheats = new Cheats();
+    private int adminTab;
     private Game game;
     private Room room;
     private GLSurfaceView gl;
@@ -202,16 +205,13 @@ public class MainActivity extends Activity {
         LinearLayout left = panel(f, Gravity.CENTER_VERTICAL | Gravity.LEFT);
         button(left, "SPIN & SKIN", false, this::spinScreen).setMinimumWidth(dp(140));
         button(left, "PENGATURAN", false, this::settingsScreen).setMinimumWidth(dp(140));
-        button(left, code.isEmpty() ? "KODE ROOM" : "ROOM: " + code, false, () -> ask("Kode room (kosongkan untuk acak)", code, 8, v -> {
-            code = v.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-            home();
-        })).setMinimumWidth(dp(140));
+        button(left, "CUSTOM ROOM", false, this::customScreen).setMinimumWidth(dp(140));
 
         LinearLayout right = panel(f, Gravity.BOTTOM | Gravity.RIGHT);
         right.setGravity(Gravity.RIGHT);
         modeCard(right, Data.TDM, "4 VS 4", "Menang 4 ronde");
         modeCard(right, Data.BR, "BATTLE ROYALE", "16 pemain, 1 juara");
-        Button go = button(right, "MULAI ONLINE", true, this::playOnline);
+        Button go = button(right, "MAIN GLOBAL", true, () -> { custom = false; playOnline(); });
         go.setTextSize(22);
         go.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
         go.getLayoutParams().width = dp(210);
@@ -233,6 +233,34 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(210), -2);
         lp.setMargins(dp(4), dp(2), dp(4), dp(2));
         parent.addView(card, lp);
+    }
+
+    private void customScreen() {
+        LinearLayout c = screen();
+        inMenu = false;
+        text(c, "CUSTOM ROOM", 24, 0xffffc107);
+        LinearLayout modes = row(c);
+        button(modes, "4 VS 4", mode == Data.TDM, () -> { mode = Data.TDM; customScreen(); });
+        button(modes, "BATTLE ROYALE", mode == Data.BR, () -> { mode = Data.BR; customScreen(); });
+        EditText box = field(c, code, "Kode room", 8);
+        CheckBox bots = new CheckBox(this);
+        bots.setText("Isi slot kosong dengan bot"); bots.setTextColor(Color.WHITE); bots.setChecked(fillBots);
+        bots.setOnCheckedChangeListener((v, on) -> fillBots = on);
+        c.addView(bots, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout r = row(c);
+        java.util.function.Consumer<Boolean> go = join -> {
+            code = box.getText().toString().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+            if (code.isEmpty()) {
+                if (join) { Toast.makeText(this, "Isi kode room temanmu dulu", Toast.LENGTH_SHORT).show(); return; }
+                for (int i = 0; i < 5; i++) code += "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".charAt(random.nextInt(32));
+            }
+            custom = true; joining = join;
+            playOnline();
+        };
+        button(r, "BUAT ROOM", true, () -> go.accept(false));
+        button(r, "GABUNG", true, () -> go.accept(true));
+        button(r, "Kembali", false, this::home);
+        text(c, "Buat: bagikan kodenya ke teman. Gabung: isi kode dari teman.", 12, 0xffaab2c5);
     }
 
     private void slider(ViewGroup parent, String label, String key, float def, float min, float max) {
@@ -408,6 +436,7 @@ public class MainActivity extends Activity {
     }
     private int tier() { return Data.rankIndex(prefs.getInt("rp", 0)); }
     private void playBots() {
+        custom = false;
         leave();
         List<String[]> humans = new ArrayList<>();
         humans.add(me(""));
@@ -443,7 +472,7 @@ public class MainActivity extends Activity {
             lp.setMargins(dp(3), dp(3), dp(3), dp(3));
             line.addView(card, lp);
         }
-        if (startNow != null && !br) {
+        if (startNow != null && !br && (!custom || fillBots)) {
             CheckBox box = new CheckBox(this);
             box.setText("Semua pemain satu tim"); box.setTextColor(Color.WHITE); box.setChecked(sameTeam);
             box.setOnCheckedChangeListener((v, on) -> sameTeam = on);
@@ -459,15 +488,22 @@ public class MainActivity extends Activity {
         inMenu = false;
         final int my = session;
         final int wanted = mode;
-        final String roomCode = code;
+        final String roomCode = custom ? code : "";
+        final boolean join = custom && joining, make = custom && !joining;
         final String[] info = me("");
-        lobby("Mencari pemain...", Collections.singletonList(info[0]), null);
+        lobby(make ? "Membuat room..." : join ? "Mencari room " + roomCode + "..." : "Mencari pemain global...", Collections.singletonList(info[0]), null);
         new Thread(() -> {
             try {
                 Msg hello = new Msg(Msg.HELLO).s(info[0]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]));
-                Room found = Room.find(wanted, roomCode, hello);
+                Room room1 = Room.find(wanted, roomCode, hello, !make, !join);
+                int got = wanted;
+                if (room1 == null) { got = 1 - wanted; room1 = Room.find(got, roomCode, hello, true, false); } // mungkin modenya beda
+                final Room found = room1;
+                final int foundMode = got;
                 ui.post(() -> {
-                    if (my != session) { found.close(); return; }
+                    if (my != session) { if (found != null) found.close(); return; }
+                    if (found == null) { lobby("Room " + roomCode + " tidak ditemukan atau penuh.", new ArrayList<>(), null); return; }
+                    mode = foundMode;
                     room = found;
                     if (found.host) hostLobby(my, roomCode); else clientLobby(my);
                 });
@@ -487,12 +523,14 @@ public class MainActivity extends Activity {
             List<String> names = new ArrayList<>();
             for (String[] h : humans) names.add(h[0]);
             lobby(roomCode.isEmpty() ? "Menunggu pemain... mulai dalam " + Math.max(0, 20 - ticks[0] / 5) + " dtk (slot kosong diisi bot)"
-                    : "Room " + roomCode + " · ajak teman, lalu tekan Mulai", names, begin[0]);
+                    : "KODE: " + roomCode + " · " + (fillBots ? "slot kosong diisi bot" : "tanpa bot, minimal 2 pemain") + " · tekan Mulai", names, begin[0]);
         };
         begin[0] = () -> {
             if (my != session || started[0]) return;
+            boolean bots = !custom || fillBots;
+            if (!bots && humans.size() < 2) { Toast.makeText(this, "Tanpa bot butuh minimal 2 pemain", Toast.LENGTH_SHORT).show(); return; }
             started[0] = true;
-            Game g = new Game(mode, random.nextInt(), humans, tier(), sameTeam, room);
+            Game g = new Game(mode, random.nextInt(), humans, tier(), bots && sameTeam, room, bots);
             for (int i = 1; i < humans.size(); i++) {
                 Msg m = g.startMsg(i);
                 m.to = humans.get(i)[3];
@@ -569,7 +607,11 @@ public class MainActivity extends Activity {
         gl.setEGLContextClientVersion(2);
         gl.setRenderer(renderer);
         int cross = equipped(Data.CROSS);
-        FrameLayout frame = new FrameLayout(this);
+        boolean allowed = g.host && (g.room == null || custom);
+        if (allowed) g.cheats = cheats;
+        final View[] menu = {null};
+        GameLayer frame = new GameLayer(this);
+        frame.fourFingers = () -> adminTap(frame, menu, allowed);
         frame.addView(gl);
         frame.addView(new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit, prefs));
         setContentView(frame);
@@ -587,6 +629,61 @@ public class MainActivity extends Activity {
                 try { Thread.sleep(16); } catch (InterruptedException e) { return; }
             }
         }).start();
+    }
+    /** Ketuk 4 jari: buka atau sembunyikan menu admin. */
+    private void adminTap(FrameLayout frame, View[] menu, boolean allowed) {
+        if (menu[0] != null) { frame.removeView(menu[0]); menu[0] = null; immersive(); return; }
+        if (adminUnlocked) { adminMenu(frame, menu, allowed); return; }
+        EditText pass = new EditText(this);
+        pass.setSingleLine();
+        pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        final int my = session;
+        new AlertDialog.Builder(this).setTitle("Password").setView(pass)
+                .setPositiveButton("OK", (d, w) -> {
+                    if (my != session) return;
+                    if (pass.getText().toString().replace(" ", "").equalsIgnoreCase("admin123")) { adminUnlocked = true; adminMenu(frame, menu, allowed); }
+                    else Toast.makeText(this, "Salah", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Batal", null).setOnDismissListener(d -> immersive()).show();
+    }
+    private void adminMenu(FrameLayout frame, View[] menu, boolean allowed) {
+        if (menu[0] != null) frame.removeView(menu[0]);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(8), dp(6), dp(8), dp(8));
+        box.setBackground(shape(0xee11131b, 0xffffb000, dp(12)));
+        box.setClickable(true);
+        text(box, "ADMIN  ·  4 jari untuk sembunyikan", 13, 0xffffb000);
+        if (!allowed) text(box, "Hanya aktif saat Lawan Bot atau jadi pembuat Custom Room.", 14, Color.WHITE);
+        else {
+            LinearLayout tabs = row(box);
+            for (int t = 0; t < 3; t++) {
+                final int tab = t;
+                Button b = button(tabs, Cheats.TABS[t], adminTab == t, () -> { adminTab = tab; adminMenu(frame, menu, true); });
+                b.getLayoutParams().height = dp(34);
+            }
+            LinearLayout line = null;
+            for (int i = 0; i < 10; i++) {
+                if (i % 2 == 0) line = row(box);
+                final int item = i;
+                boolean on = cheats.get(adminTab, i);
+                Button b = button(line, (on ? "\u25cf " : "\u25cb ") + Cheats.NAMES[adminTab][i], false, () -> {
+                    cheats.toggle(adminTab, item);
+                    adminMenu(frame, menu, true);
+                });
+                b.setTextSize(12);
+                b.setBackground(shape(on ? 0xff1d6b32 : 0xff232838, on ? 0xff4cd964 : 0xff3b425a, dp(8)));
+                b.getLayoutParams().width = dp(190);
+                b.getLayoutParams().height = dp(34);
+                ((LinearLayout.LayoutParams) b.getLayoutParams()).setMargins(dp(3), dp(2), dp(3), dp(2));
+            }
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        menu[0] = scroll;
+        frame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
     }
     private void leave() {
         session++;

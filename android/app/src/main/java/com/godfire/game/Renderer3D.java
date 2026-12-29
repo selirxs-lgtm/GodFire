@@ -20,7 +20,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     /** Matriks view-projection terakhir, dipakai HUD untuk label nama. */
     final float[] viewProj = new float[16];
     private final float[] proj = new float[16], view = new float[16], model = new float[16], mvp = new float[16], base = new float[16];
-    private int program, uMvp, uModel, uEye, uTint, aPos, aNormal, aColor;
+    private int uFog, program, uMvp, uModel, uEye, uTint, aPos, aNormal, aColor;
     private int cubeVbo, mapVbo, zoneVbo, zoneCount, width = 1, height = 1;
     private float fov = 75, spin, eyeHeight = 1.6f;
     private final Map<Integer, float[]> smooth = new HashMap<>(); // x,y,z,fase jalan
@@ -70,12 +70,13 @@ final class Renderer3D implements GLSurfaceView.Renderer {
                 + "vec3 p=aPos*uScale;vec3 a=abs(aNormal);vUv=a.y>0.5?p.xz:(a.x>0.5?vec2(p.z,-p.y):vec2(p.x,-p.y));"
                 + "vColor=aColor*(0.62+0.45*max(dot(n,vec3(0.37,0.84,0.39)),0.0));"
                 + "vFog=clamp((distance((uModel*vec4(aPos,1.0)).xyz,uEye)-45.0)/110.0,0.0,1.0);}";
-        String fs = "precision mediump float;uniform vec4 uTint;uniform sampler2D uTex;varying vec3 vColor;varying float vFog;varying vec2 vUv;"
-                + "void main(){gl_FragColor=vec4(mix(texture2D(uTex,vUv).rgb*vColor*uTint.rgb,vec3(0.53,0.73,0.91),vFog),uTint.a);}";
+        String fs = "precision mediump float;uniform vec4 uTint;uniform sampler2D uTex;varying vec3 vColor;varying float vFog;varying vec2 vUv;uniform float uFog;"
+                + "void main(){gl_FragColor=vec4(mix(texture2D(uTex,vUv).rgb*vColor*uTint.rgb,vec3(0.53,0.73,0.91),vFog*uFog),uTint.a);}";
         program = GLES20.glCreateProgram();
         GLES20.glAttachShader(program, shader(GLES20.GL_VERTEX_SHADER, vs));
         GLES20.glAttachShader(program, shader(GLES20.GL_FRAGMENT_SHADER, fs));
         GLES20.glLinkProgram(program);
+        uFog = GLES20.glGetUniformLocation(program, "uFog");
         uMvp = GLES20.glGetUniformLocation(program, "uMvp"); uModel = GLES20.glGetUniformLocation(program, "uModel");
         uEye = GLES20.glGetUniformLocation(program, "uEye"); uTint = GLES20.glGetUniformLocation(program, "uTint");
         aPos = GLES20.glGetAttribLocation(program, "aPos"); aNormal = GLES20.glGetAttribLocation(program, "aNormal");
@@ -224,7 +225,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         float[] at = eye == self ? null : smooth.get(eye.id);
         eyeHeight += (World.eye(eye) - eyeHeight) * .3f;
         float ex = at == null ? eye.x : at[0], ey = (at == null ? eye.y : at[1]) + eyeHeight, ez = at == null ? eye.z : at[2];
-        float want = game.ads ? (self.gun() == Data.SNIPER ? 22 : 52) : 75;
+        float want = game.ads ? (self.gun() == Data.SNIPER ? 22 : 52) : game.cheats.get(Cheats.VIS, 8) ? 100 : 75;
         fov += (want - fov) * .25f;
         Matrix.perspectiveM(proj, 0, fov, (float) width / height, .05f, 400);
         Matrix.setIdentityM(view, 0);
@@ -234,6 +235,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
 
         GLES20.glUseProgram(program);
+        GLES20.glUniform1f(uFog, game.cheats.get(Cheats.VIS, 9) ? 0 : 1);
         GLES20.glUniform3f(uEye, ex, ey, ez);
         GLES20.glUniform4f(uTint, 1, 1, 1, 1);
         Matrix.setIdentityM(base, 0);
@@ -273,6 +275,14 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);
             float swing = (float) Math.sin(s[3]) * .25f;
+            if (game.cheats.get(Cheats.VIS, 7) && a.team != self.team) { // terlihat menembus tembok
+                GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+                float tall = a.crouch ? .65f : 1;
+                box(m, .5f, .8f * tall, .3f, 0xff00ff66, 0, .4f * tall, 0);
+                box(m, .72f, .7f * tall, .4f, 0xff00ff66, 0, 1.15f * tall, 0);
+                box(m, .44f, .4f * tall, .44f, 0xff00ff66, 0, 1.7f * tall, 0);
+                GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+            }
             int[] look = Data.outfit(a.skinChar);
             int team = mate ? 0xff2f6fed : 0xffd63a3a, pants = 0xff000000 | look[0], accent = 0xff000000 | look[2];
             float drop = a.crouch ? .42f : 0;

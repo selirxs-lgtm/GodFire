@@ -48,11 +48,15 @@ public final class Game {
 
     /** Host. humans: nama, skin senjata, skin karakter, id jaringan ("" untuk pemain lokal). */
     public Game(int mode, int seed, List<String[]> humans, int tier, boolean sameTeam, Room room) {
+        this(mode, seed, humans, tier, sameTeam, room, true);
+    }
+    public Game(int mode, int seed, List<String[]> humans, int tier, boolean sameTeam, Room room, boolean bots) {
+        this.noBots = !bots;
         this.mode = mode; this.seed = seed; this.tier = tier; this.host = true; this.room = room;
         world = new World(seed, mode == Data.BR ? 100 : 44);
         List<String> names = new ArrayList<>(Arrays.asList(Data.BOT_NAMES));
         Collections.shuffle(names, rnd);
-        int total = Math.max(mode == Data.BR ? 16 : 8, humans.size());
+        int total = bots ? Math.max(mode == Data.BR ? 16 : 8, humans.size()) : humans.size();
         int[] count = {0, 0};
         for (int i = 0; i < total; i++) {
             Actor a = new Actor();
@@ -136,7 +140,7 @@ public final class Game {
         for (Actor a : actors) {
             if (!a.alive) { a.give(0, Data.PISTOL); a.give(1, -1); a.give(2, -1); a.cur = 0; a.armor = 0; }
             for (int s = 0; s < 3; s++) if (a.w[s] >= 0) a.ammo[s] = Data.MAG[a.w[s]];
-            a.alive = true; a.hp = 100; a.crouch = false; a.vy = 0; a.y = 0; a.target = null; a.goal = null; a.lastSeen = null;
+            a.alive = !a.gone; a.hp = 100; a.crouch = false; a.vy = 0; a.y = 0; a.target = null; a.goal = null; a.lastSeen = null;
             a.coins += Data.ROUND_COINS[Math.min(round, Data.ROUND_COINS.length) - 1];
             float sx = a.team == 0 ? -1 : 1;
             float[] p = world.freeSpot(rnd, sx * (world.size - 6), (side[a.team]++ - 2) * 3f, 2);
@@ -219,7 +223,8 @@ public final class Game {
     }
     void damage(Actor from, Actor to, float dmg, boolean head) {
         if (phase != PLAY || !to.alive || from == to || from.team == to.team || to.safe > 0) return;
-        float d = dmg * (head ? 1.7f : 1);
+        if (to == self && on(Cheats.MISC, 0)) return;
+        float d = dmg * (head ? 1.7f : 1) * (from == self && on(Cheats.MISC, 3) ? 5 : 1);
         if (to.armor > 0) { float absorbed = Math.min(to.armor, d * .5f); to.armor -= absorbed; d -= absorbed; }
         to.hp -= d;
         if (to.bot && to.target == null) { to.goal = to.lastSeen = new float[]{from.x, from.z}; to.memory = 3 + tier; to.think = Math.min(to.think, Math.max(.05f, .4f - tier * .07f)); }
@@ -272,6 +277,7 @@ public final class Game {
 
     private void simulate(float dt) {
         time += dt;
+        admin();
         for (Actor a : actors) a.safe = Math.max(0, a.safe - dt);
         if (mode == Data.TDM) {
             if (phase == BUY) {
@@ -289,12 +295,13 @@ public final class Game {
         } else {
             zoneR = Math.max(6, world.size * 1.45f - Math.max(0, time - 30) * (world.size * 1.4f / 240));
             for (Actor a : actors)
-                if (a.alive && Math.hypot(a.x, a.z) > zoneR) {
+                if (a.alive && Math.hypot(a.x, a.z) > zoneR && !(a == self && on(Cheats.MISC, 0))) {
                     a.hp -= (3 + time / 40) * dt;
                     if (a.hp <= 0) kill(a, null, false);
                 }
         }
-        for (Actor a : actors) if (a.alive && a.bot) think(a, dt);
+        admin();
+        for (Actor a : actors) if (a.alive && a.bot && !on(Cheats.MISC, 9)) think(a, dt);
         if (mode == Data.TDM) checkRound();
         else {
             int alive = 0, humans = 0;
@@ -433,6 +440,37 @@ public final class Game {
         if (lock != null && pitch > self.pitch) pitch = Math.min(pitch, Math.max(self.pitch, aimAt(lock)[2])); // tarikan berhenti di kepala
         self.pitch = Math.max(-1.45f, Math.min(1.45f, pitch));
     }
+    // ---------- menu admin ----------
+    /** Diisi hanya kalau boleh: lawan bot atau pembuat custom room. */
+    public Cheats cheats = new Cheats();
+    /** Custom room tanpa bot: pemain yang keluar tidak diganti bot. */
+    private boolean noBots;
+    private boolean on(int tab, int i) { return cheats.get(tab, i); }
+    private boolean enemy(Actor a) { return a.alive && a != self && a.team != self.team; }
+    private Actor aimbot() {
+        if (!on(Cheats.AIM, 0) && !on(Cheats.AIM, 1)) return null;
+        Actor best = null; float bd = 1e9f;
+        for (Actor a : actors) {
+            if (!enemy(a)) continue;
+            float[] t = aimAt(a);
+            float angle = (float) Math.hypot(t[0], t[1] - self.pitch);
+            if (!on(Cheats.AIM, 3) && angle > .6f) continue;
+            if (!on(Cheats.AIM, 2) && !on(Cheats.AIM, 9) && !world.sees(self, a)) continue;
+            if (angle < bd) { bd = angle; best = a; }
+        }
+        if (best != null) {
+            float[] t = aimAt(best);
+            self.yaw += t[0];
+            self.pitch = on(Cheats.AIM, 0) ? t[2] : t[1];
+        }
+        return best;
+    }
+    private void admin() {
+        if (on(Cheats.MISC, 6)) self.hp = 100;
+        if (on(Cheats.MISC, 7)) self.armor = 100;
+        if (on(Cheats.MISC, 8) && mode == Data.TDM) self.coins = 99999;
+    }
+
     // ---------- aim lengket ----------
     /** Kekuatan bantuan bidik 0..1; 0 = mati. */
     public float assist = .7f;
@@ -506,30 +544,33 @@ public final class Game {
     }
     private boolean aimingAtEnemy() {
         float[] o = {self.x, self.y + World.eye(self), self.z}, d = forward();
-        float wall = world.rayWall(o, d, Data.RANGE[self.gun()]);
+        float wall = on(Cheats.AIM, 7) ? 600 : Data.RANGE[self.gun()];
+        if (!on(Cheats.AIM, 9)) wall = world.rayWall(o, d, wall);
         for (Actor a : actors) if (a.alive && a.team != self.team && World.rayActor(a, o, d)[0] < wall) return true;
         return false;
     }
     void shoot() {
         int g = self.gun();
         if (self.ammo[self.cur] <= 0) { startReload(); return; }
-        self.ammo[self.cur]--; cool = Data.RATE[g]; heal = 0; kick = 1; fx.sound(g == Data.PISTOL || g == Data.SMG ? 0 : 1, 1);
+        if (!on(Cheats.MISC, 1)) self.ammo[self.cur]--;
+        cool = Data.RATE[g] * (on(Cheats.MISC, 2) ? .35f : 1); heal = 0; kick = on(Cheats.AIM, 5) ? 0 : 1; fx.sound(g == Data.PISTOL || g == Data.SMG ? 0 : 1, 1);
         float[] o = {self.x, self.y + World.eye(self), self.z}, fw = forward();
-        float s = Data.SPREAD[g] * (ads ? .35f : g == Data.SNIPER ? 25 : 1) * (self.crouch ? .65f : 1) * (lock != null ? .6f : 1);
+        float s = Data.SPREAD[g] * (ads ? .35f : g == Data.SNIPER ? 25 : 1) * (self.crouch ? .65f : 1) * (lock != null ? .6f : 1) * (on(Cheats.AIM, 6) ? 0 : 1);
+        float range = on(Cheats.AIM, 7) ? 600 : Data.RANGE[g];
         float[] f = new float[3 + Data.PELLETS[g] * 3];
         System.arraycopy(o, 0, f, 0, 3);
         Map<Integer, Integer> hits = new HashMap<>();
         for (int p = 0; p < Data.PELLETS[g]; p++) {
             float[] d = spread(fw[0], fw[1], fw[2], s);
-            float dist = world.rayWall(o, d, Data.RANGE[g]);
+            float dist = on(Cheats.AIM, 9) ? range : world.rayWall(o, d, range);
             Actor target = null; boolean head = false;
             for (Actor a : actors) {
-                if (!a.alive || a == self) continue;
+                if (!a.alive || a == self || (on(Cheats.AIM, 9) && a.team == self.team)) continue;
                 float[] h = World.rayActor(a, o, d);
                 if (h[0] < dist) { dist = h[0]; target = a; head = h[1] > 0; }
             }
             for (int k = 0; k < 3; k++) f[3 + p * 3 + k] = o[k] + d[k] * dist;
-            if (target != null && target.team != self.team) hits.merge(target.id * 2 + (head ? 1 : 0), 1, Integer::sum);
+            if (target != null && target.team != self.team) hits.merge(target.id * 2 + (head || on(Cheats.AIM, 4) ? 1 : 0), 1, Integer::sum);
         }
         Msg shot = new Msg(Msg.SHOT).i(self.id, g).f(f);
         addTracers(shot);
@@ -539,7 +580,7 @@ public final class Game {
             if (host) for (int n = 0; n < h.getValue(); n++) damage(self, actors.get(id), Data.DMG[g], head);
             else room.send(new Msg(Msg.HIT).i(id, g, head ? 1 : 0, h.getValue()));
         }
-        self.pitch = Math.min(1.45f, self.pitch + (g == Data.SNIPER ? .03f : .006f));
+        if (!on(Cheats.AIM, 5)) self.pitch = Math.min(1.45f, self.pitch + (g == Data.SNIPER ? .03f : .006f));
         if (self.ammo[self.cur] == 0) startReload();
     }
     private void local(float dt) {
@@ -547,10 +588,10 @@ public final class Game {
         if (!self.alive || phase == DONE) return;
         float mx = moveX, my = moveY, len = (float) Math.hypot(mx, my);
         if (len > 1) { mx /= len; my /= len; }
-        float speed = (ads || heal > 0 || self.crouch ? 3 : 6) * dt;
+        float speed = (ads || heal > 0 || self.crouch ? 3 : 6) * (on(Cheats.MISC, 4) ? 2.2f : 1) * dt;
         if (phase == BUY) speed = 0;
         float sin = (float) Math.sin(self.yaw), cos = (float) Math.cos(self.yaw);
-        if (jump && self.ground && phase != BUY) { if (self.crouch) self.crouch = false; else self.vy = 7.2f; }
+        if (jump && self.ground && phase != BUY) { if (self.crouch) self.crouch = false; else self.vy = on(Cheats.MISC, 5) ? 13 : 7.2f; }
         jump = false;
         world.move(self, (mx * cos - my * sin) * speed, (-mx * sin - my * cos) * speed, dt);
         if (reload > 0 && (reload -= dt) <= 0) self.ammo[self.cur] = Data.MAG[self.gun()];
@@ -559,12 +600,13 @@ public final class Game {
             fx.sound(2, .7f);
         }
         if (phase != PLAY) return;
-        aimAssist(dt);
-        boolean auto = autofire && aimingAtEnemy();
+        Actor bot = aimbot();
+        if (bot == null) aimAssist(dt); else lock = bot;
+        boolean auto = (autofire && aimingAtEnemy()) || (on(Cheats.AIM, 8) && (bot != null || aimingAtEnemy()));
         if ((fire || auto) && cool <= 0 && reload <= 0) {
             shoot();
             int g = self.gun();
-            if ((g == Data.SNIPER || g == Data.SHOTGUN || g == Data.PISTOL) && !auto) fire = false;
+            if ((g == Data.SNIPER || g == Data.SHOTGUN || g == Data.PISTOL) && !auto && !on(Cheats.MISC, 2)) fire = false;
         }
     }
     private void healActor(Actor a) { if (a.meds > 0 && a.alive) { a.meds--; a.hp = Math.min(100, a.hp + 60); } }
@@ -587,7 +629,7 @@ public final class Game {
             Map.Entry<String, Actor> e = it.next();
             float q = quiet.getOrDefault(e.getKey(), 0f) + dt;
             quiet.put(e.getKey(), q);
-            if (q > 8) { e.getValue().bot = true; e.getValue().name += " [BOT]"; it.remove(); }
+            if (q > 8) { drop(e.getValue()); it.remove(); }
         }
     }
     private void fromClient(Msg m) {
@@ -611,7 +653,11 @@ public final class Game {
         } else if (m.type == Msg.PICK) takeLoot(a, m.i[0]);
         else if (m.type == Msg.HEAL) healActor(a);
         else if (m.type == Msg.BUY) buy(a, m.i[0]);
-        else if (m.type == Msg.LEAVE) { a.bot = true; a.name += " [BOT]"; remote.remove(m.from); }
+        else if (m.type == Msg.LEAVE) { drop(a); remote.remove(m.from); }
+    }
+    private void drop(Actor a) {
+        if (noBots) { a.gone = true; a.alive = false; }
+        else { a.bot = true; a.name += " [BOT]"; }
     }
     private static Msg to(Msg m, String id) { m.to = id; return m; }
     private Msg snapshot() {

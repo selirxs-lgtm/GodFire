@@ -9,6 +9,7 @@ public final class Actor {
     /** slot 0 selalu pistol, slot 1 dan 2 untuk senjata. */
     public final int[] w = {Data.PISTOL, -1, -1};
     public final int[] ammo = {Data.MAG[0], 0, 0};
+    boolean gone;
     // otak bot
     float cool = 1, react, think, detour, dir, strafe = 1;
     Actor target;

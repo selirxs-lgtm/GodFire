@@ -14,7 +14,9 @@ public final class Room {
     private Room(String me) throws Exception { this.me = me; mqtt = new Mqtt("gf" + me); }
 
     /** Memblokir beberapa detik; panggil di thread latar. */
-    public static Room find(int mode, String code, Msg hello) throws Exception {
+    public static Room find(int mode, String code, Msg hello) throws Exception { return find(mode, code, hello, true, true); }
+    /** search = cari room yang sudah ada; create = jadi host kalau tidak ada. null kalau tidak ketemu. */
+    public static Room find(int mode, String code, Msg hello, boolean search, boolean create) throws Exception {
         Room r = new Room(Long.toHexString(new Random().nextLong()));
         String root = "godfire5/" + mode + "/";
         String wanted = code.isEmpty() ? "+" : "k-" + code;
@@ -23,8 +25,10 @@ public final class Room {
             Msg m = Msg.read(data);
             if (m != null && m.type == Msg.BEACON) synchronized (open) { open.add(topic.substring(0, topic.lastIndexOf('/'))); }
         };
-        r.mqtt.subscribe(root + wanted + "/open");
-        Thread.sleep(2600);
+        if (search) {
+            r.mqtt.subscribe(root + wanted + "/open");
+            Thread.sleep(2600);
+        }
         List<String> found;
         synchronized (open) { found = new ArrayList<>(open); }
         r.mqtt.listener = (topic, data) -> {
@@ -46,6 +50,7 @@ public final class Room {
                 r.inbox.poll();
             }
         }
+        if (!create) { r.close(); return null; }
         r.host = true;
         r.base = root + (code.isEmpty() ? r.me : "k-" + code);
         r.inbox.clear();
