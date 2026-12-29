@@ -53,20 +53,28 @@ public final class World {
         return new float[]{x, z};
     }
 
-    public boolean blocked(float x, float y, float z) {
-        for (Box b : boxes)
-            if (x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && y + H > b.y0 && y + .45f < b.y1) return true;
-        return false;
+    static { System.loadLibrary("godfire"); }
+    private float[] flat;
+    private static native float nRay(float[] boxes, float ox, float oy, float oz, float dx, float dy, float dz, float max);
+    private static native boolean nBlocked(float[] boxes, float x, float y, float z);
+    private static native float nGround(float[] boxes, float x, float y, float z);
+    private float[] flat() {
+        if (flat == null || flat.length != boxes.size() * 6) {
+            flat = new float[boxes.size() * 6];
+            int i = 0;
+            for (Box b : boxes) { flat[i++] = b.x0; flat[i++] = b.x1; flat[i++] = b.y0; flat[i++] = b.y1; flat[i++] = b.z0; flat[i++] = b.z1; }
+        }
+        return flat;
     }
+
+    public boolean blocked(float x, float y, float z) { return nBlocked(flat(), x, y, z); }
     /** Gerakkan aktor; true kalau tertahan tembok. */
     public boolean move(Actor a, float dx, float dz, float dt) {
         boolean hit = false;
         if (!blocked(a.x + dx, a.y, a.z)) a.x += dx; else hit = true;
         if (!blocked(a.x, a.y, a.z + dz)) a.z += dz; else hit = true;
         a.vy -= 20 * dt;
-        float ny = a.y + a.vy * dt, g = 0;
-        for (Box b : boxes)
-            if (a.x + R > b.x0 && a.x - R < b.x1 && a.z + R > b.z0 && a.z - R < b.z1 && b.y1 <= a.y + .46f && b.y1 > g) g = b.y1;
+        float ny = a.y + a.vy * dt, g = nGround(flat(), a.x, a.y, a.z);
         a.ground = ny <= g;
         if (a.ground) { ny = g; a.vy = 0; }
         a.y = ny;
@@ -86,12 +94,7 @@ public final class World {
         }
         return t0;
     }
-    public float rayWall(float[] o, float[] d, float max) {
-        float t = max;
-        if (d[1] < 0) t = Math.min(t, -o[1] / d[1]);
-        for (Box b : boxes) t = Math.min(t, slab(o, d, b.x0, b.x1, b.y0, b.y1, b.z0, b.z1));
-        return t;
-    }
+    public float rayWall(float[] o, float[] d, float max) { return nRay(flat(), o[0], o[1], o[2], d[0], d[1], d[2], max); }
     /** {jarak, 1 kalau kena kepala} */
     public static float[] rayActor(Actor a, float[] o, float[] d) {
         float body = slab(o, d, a.x - .45f, a.x + .45f, a.y, a.y + 1.45f, a.z - .45f, a.z + .45f);

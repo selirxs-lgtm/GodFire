@@ -7,6 +7,8 @@ android {
         minSdk 24
         targetSdk 34
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        // ARM 32-bit dan 64-bit; -PtestAbi menambah x86_64 hanya untuk tes emulator
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a'; if (project.hasProperty('testAbi')) abiFilters 'x86_64' }
         versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
     }
     signingConfigs {
@@ -17,6 +19,9 @@ android {
             keyPassword 'android'
         }
     }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
+    buildTypes { release { signingConfig signingConfigs.debug; minifyEnabled false } }
+    lint { checkReleaseBuilds false }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

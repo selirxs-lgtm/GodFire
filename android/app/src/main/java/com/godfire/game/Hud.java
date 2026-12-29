@@ -14,17 +14,23 @@ final class Hud extends View {
     private final Renderer3D renderer;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final boolean invert;
-    private final int crossColor;
+    private final int cross;
     private final Runnable onQuit;
     private final Map<Integer, Touch> touches = new HashMap<>();
+    private final Map<String, Bitmap> images = new HashMap<>();
+    private Bitmap image(String name) {
+        Bitmap b = images.get(name);
+        if (b == null) images.put(name, b = BitmapFactory.decodeResource(getResources(), getResources().getIdentifier(name, "drawable", getContext().getPackageName())));
+        return b;
+    }
     private float u = 1, knobX, knobY, stickX, stickY;
     private boolean stickOn;
 
     private static final class Touch { float x, y, sx, sy; String type; Touch(float x, float y, String t) { this.x = sx = x; this.y = sy = y; type = t; } }
 
-    Hud(Context c, Game game, Renderer3D renderer, boolean invert, int crossColor, Runnable onQuit) {
+    Hud(Context c, Game game, Renderer3D renderer, boolean invert, int cross, Runnable onQuit) {
         super(c);
-        this.game = game; this.renderer = renderer; this.invert = invert; this.crossColor = crossColor; this.onQuit = onQuit;
+        this.game = game; this.renderer = renderer; this.invert = invert; this.cross = cross; this.onQuit = onQuit;
     }
 
     /** Tata letak tombol dalam satuan u (tinggi layar = 390u). */
@@ -43,7 +49,7 @@ final class Hud extends View {
             case "quit": return r(142, 8, 40, 32);
             default:
                 int k = Integer.parseInt(id.substring(3));
-                return r(w / 2 - 231 + (k % 3) * 156, 112 + (k / 3) * 66, 150, 58);
+                return r(w / 2 - 231 + (k % 3) * 156, 108 + (k / 3) * 68, 150, 64);
         }
     }
     private RectF r(float x, float y, float w, float h) { return new RectF(x * u, y * u, (x + w) * u, (y + h) * u); }
@@ -156,7 +162,10 @@ final class Hud extends View {
                 text(c, a.name, (v[0] / v[3] + 1) * cx, (1 - v[1] / v[3]) * cy, 10, 0xff8fd0ff, Paint.Align.CENTER);
             }
         }
-        if (!scoped && s.alive) text(c, "+", cx, cy + 10 * u, 28, crossColor, Paint.Align.CENTER);
+        if (!scoped && s.alive) {
+            if (cross < 0) text(c, "+", cx, cy + 10 * u, 28, Color.WHITE, Paint.Align.CENTER);
+            else c.drawBitmap(image("xh_" + cross), null, new RectF(cx - 17 * u, cy - 17 * u, cx + 17 * u, cy + 17 * u), p);
+        }
         if (game.hitMark > 0) text(c, "✕", cx, cy + 15 * u, 40, game.headHit ? 0xffff4040 : Color.WHITE, Paint.Align.CENTER);
 
         // peta kecil
@@ -236,8 +245,11 @@ final class Hud extends View {
                 boolean owned = s.w[0] == item || s.w[1] == item || (item == Data.ARMOR && s.armor >= 100);
                 boolean can = s.coins >= Data.PRICE[item] && !owned;
                 fill(c, r, owned ? 0xff1d5c2a : can ? 0xff2c3348 : 0xff1c1f29, 10);
-                text(c, Data.NAME[item], r.centerX(), r.top + 24 * u, 15, can || owned ? Color.WHITE : 0xff777777, Paint.Align.CENTER);
-                text(c, owned ? "DIMILIKI" : Data.PRICE[item] + " koin", r.centerX(), r.top + 45 * u, 12, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
+                p.setColor(Color.WHITE); p.setAlpha(can || owned ? 255 : 90);
+                c.drawBitmap(image("item_" + item), null, new RectF(r.centerX() - 35 * u, r.top + 2 * u, r.centerX() + 35 * u, r.top + 30 * u), p);
+                p.setAlpha(255);
+                text(c, Data.NAME[item], r.centerX(), r.top + 42 * u, 13, can || owned ? Color.WHITE : 0xff777777, Paint.Align.CENTER);
+                text(c, owned ? "DIMILIKI" : Data.PRICE[item] + " koin", r.centerX(), r.top + 57 * u, 11, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
             }
         } else if (game.phase == Game.ROUND_OVER) {
             text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);

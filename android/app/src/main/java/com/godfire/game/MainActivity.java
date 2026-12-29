@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.media.MediaPlayer;
+import android.widget.ImageView;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
@@ -23,6 +25,16 @@ public class MainActivity extends Activity {
     private final Random random = new Random();
     private SharedPreferences prefs;
     private Sfx sfx;
+    private MediaPlayer music;
+    private int image(String name) { return getResources().getIdentifier(name, "drawable", getPackageName()); }
+    private ImageView picture(ViewGroup parent, String name, int w, int h) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(image(name));
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        parent.addView(v, new LinearLayout.LayoutParams(dp(w), dp(h)));
+        return v;
+    }
+    private void applyMusicVolume() { float v = prefs.getFloat("music", .5f) * (inMenu || game == null ? 1 : .45f); if (music != null) music.setVolume(v, v); }
     private int mode = Data.TDM, session;
     private boolean sameTeam, inMenu = true;
     private String code = "";
@@ -38,6 +50,13 @@ public class MainActivity extends Activity {
         if (!prefs.contains("name")) prefs.edit().putString("name", "Player" + (100 + random.nextInt(900))).putInt("gold", 100).apply();
         sfx = new Sfx(this);
         sfx.volume = prefs.getFloat("volume", .7f);
+        music = MediaPlayer.create(this, R.raw.music);
+        if (music != null) { music.setLooping(true); applyMusicVolume(); }
+        ImageView splash = new ImageView(this);
+        splash.setImageResource(R.drawable.splash);
+        splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        setContentView(splash);
+        if (getIntent().getStringExtra("demo") == null) { ui.postDelayed(() -> { if (session == 0) home(); }, 1800); return; }
         home();
         String demo = getIntent().getStringExtra("demo"); // dipakai tes otomatis
         if ("tdm".equals(demo) || "br".equals(demo)) { mode = demo.equals("br") ? Data.BR : Data.TDM; playBots(); }
@@ -106,6 +125,7 @@ public class MainActivity extends Activity {
         LinearLayout c = screen();
         inMenu = true;
         text(c, "GODFIRE", 40, 0xffffb000).setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+        applyMusicVolume();
         int rp = prefs.getInt("rp", 0);
         text(c, "Rank " + Data.rankLabel(rp) + "   ·   Gold " + prefs.getInt("gold", 0) + "   ·   Menang " + prefs.getInt("wins", 0) + "/" + prefs.getInt("games", 0), 14, 0xffffd54a);
         LinearLayout inputs = row(c);
@@ -143,6 +163,7 @@ public class MainActivity extends Activity {
                 prefs.edit().putFloat(key, v).apply();
                 t.setText(String.format(Locale.US, "%s: %.2f", label, v));
                 if (key.equals("volume")) sfx.volume = v;
+                if (key.equals("music")) applyMusicVolume();
             }
             public void onStartTrackingTouch(SeekBar bar) { }
             public void onStopTrackingTouch(SeekBar bar) { }
@@ -159,7 +180,8 @@ public class MainActivity extends Activity {
         text(c, "PENGATURAN", 22, Color.WHITE);
         slider(c, "Sensitivitas", "sens", 1, .2f, 3);
         slider(c, "Sensitivitas scope", "ads", 1, .2f, 3);
-        slider(c, "Volume", "volume", .7f, 0, 1);
+        slider(c, "Volume efek", "volume", .7f, 0, 1);
+        slider(c, "Volume musik", "music", .5f, 0, 1);
         check(c, "Tembak otomatis saat membidik musuh", "autofire", true);
         check(c, "Balik arah atas/bawah", "invert", false);
         button(c, "Simpan & Kembali", true, this::home);
@@ -171,9 +193,8 @@ public class MainActivity extends Activity {
     private void spinScreen() {
         LinearLayout c = screen();
         TextView title = text(c, "SPIN SKIN   ·   Gold " + prefs.getInt("gold", 0), 20, 0xffffd54a);
-        TextView reel = text(c, "?", 20, Color.WHITE);
-        reel.setBackground(shape(0xff171b26, 0xffffb000, dp(14)));
-        reel.setMinWidth(dp(230)); reel.setMinHeight(dp(64));
+        ImageView reel = picture(c, "splash", 256, 144);
+        TextView prizeName = text(c, "Putar untuk dapat skin", 15, Color.WHITE);
         LinearLayout buttons = row(c);
         TextView msg = text(c, "Peluang: Biasa 60% · Langka 28% · Epik 10% · Legenda 2%", 12, 0xffaab2c5);
         LinearLayout list = new LinearLayout(this);
@@ -202,8 +223,10 @@ public class MainActivity extends Activity {
                 public void run() {
                     n[0]++;
                     Data.Skin s = Data.SKINS[n[0] < 22 ? random.nextInt(Data.SKINS.length) : prize];
-                    reel.setText(s.name + "\n" + Data.RARITY[s.rarity]);
-                    reel.setTextColor(Data.RARITY_COLOR[s.rarity]);
+                    int shown = Arrays.asList(Data.SKINS).indexOf(s);
+                    reel.setImageResource(image("skin_" + shown));
+                    prizeName.setText(s.name + " · " + Data.RARITY[s.rarity]);
+                    prizeName.setTextColor(Data.RARITY_COLOR[s.rarity]);
                     sfx.sound(3, .6f);
                     if (n[0] < 22) { ui.postDelayed(this, 50 + n[0] * n[0] / 2); return; }
                     busy[0] = false;
@@ -227,16 +250,22 @@ public class MainActivity extends Activity {
             final int id = i;
             Data.Skin s = Data.SKINS[i];
             boolean got = have.contains(String.valueOf(i)), used = equipped(s.kind) == i;
-            Button b = button(r, s.name + (used ? "\nDIPAKAI" : got ? "\nketuk = pakai" : "\nterkunci"), false, () -> {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(4), dp(4), dp(4), dp(4));
+            card.setBackground(shape(used ? 0xff6a4a08 : 0xff171b26, used ? 0xffffb000 : s.color, dp(10)));
+            picture(card, "skin_" + i, 138, 78).setAlpha(got ? 1f : .35f);
+            text(card, s.name, 11, Color.WHITE);
+            text(card, used ? "DIPAKAI" : got ? "ketuk = pakai" : "terkunci", 10, Data.RARITY_COLOR[s.rarity]);
+            card.setOnClickListener(v -> {
                 if (!owned().contains(String.valueOf(id))) return;
                 prefs.edit().putInt("equip" + Data.SKINS[id].kind, used ? -1 : id).apply();
                 inventory(list);
             });
-            b.setTextSize(11);
-            b.setBackground(shape(used ? 0xff4a3208 : 0xff171b26, s.color, dp(10)));
-            b.setAlpha(got ? 1 : .45f);
-            b.getLayoutParams().width = dp(150);
-            b.getLayoutParams().height = dp(56);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(150), -2);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            r.addView(card, lp);
         }
     }
 
@@ -383,16 +412,17 @@ public class MainActivity extends Activity {
         g.adsSens = prefs.getFloat("ads", 1);
         g.autofire = prefs.getBoolean("autofire", true);
         g.fx = sfx;
-        Renderer3D renderer = new Renderer3D(g);
+        Renderer3D renderer = new Renderer3D(this, g);
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(2);
         gl.setRenderer(renderer);
         int cross = equipped(Data.CROSS);
         FrameLayout frame = new FrameLayout(this);
         frame.addView(gl);
-        frame.addView(new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross < 0 ? Color.WHITE : Data.SKINS[cross].color, this::askQuit));
+        frame.addView(new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit));
         setContentView(frame);
         immersive();
+        applyMusicVolume();
         running = true;
         final int my = session;
         new Thread(() -> {
@@ -461,12 +491,12 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) immersive(); }
-    @Override protected void onPause() { super.onPause(); if (gl != null) gl.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (gl != null) gl.onResume(); }
+    @Override protected void onPause() { super.onPause(); if (gl != null) gl.onPause(); if (music != null) music.pause(); }
+    @Override protected void onResume() { super.onResume(); if (gl != null) gl.onResume(); if (music != null) music.start(); }
     @Override public void onBackPressed() {
         if (game != null && game.phase != Game.DONE) askQuit();
         else if (inMenu) super.onBackPressed();
         else home();
     }
-    @Override protected void onDestroy() { leave(); sfx.release(); super.onDestroy(); }
+    @Override protected void onDestroy() { leave(); sfx.release(); if (music != null) music.release(); super.onDestroy(); }
 }

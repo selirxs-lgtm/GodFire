@@ -14,8 +14,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: gradle -p android :app:assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk GodFire.apk
+      - run: gradle -p android :app:assembleRelease
+      - run: cp android/app/build/outputs/apk/release/app-release.apk GodFire.apk
       - run: gh release create "v1.0.${{ github.run_number }}" GodFire.apk --title "GodFire v1.0.${{ github.run_number }}" --notes "Download GodFire.apk lalu install." --latest
         env:
           GH_TOKEN: ${{ github.token }}

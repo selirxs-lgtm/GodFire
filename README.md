@@ -31,4 +31,4 @@ Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipaka
 - APK ditandatangani dengan kunci debug yang ada di repo (bukan untuk Play Store).
 
 ## Untuk developer
-Java + OpenGL ES 2.0 di `android/`, tanpa library tambahan. APK dibuat GitHub Actions tiap push ke `main`.
+Java + OpenGL ES 2.0 + C++ (NDK, `arm64-v8a` dan `armeabi-v7a`) di `android/`. Gambar dan musik dibuat oleh `tools/make_art.py`. APK dibuat GitHub Actions tiap push ke `main`.

@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(godfire CXX)
+add_library(godfire SHARED godfire.cpp)
+target_compile_options(godfire PRIVATE -O3 -Wall)
+target_link_options(godfire PRIVATE "-Wl,-z,max-page-size=16384")

@@ -1,6 +1,10 @@
 package com.godfire.game;
 
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.opengl.GLES20;
+import android.opengl.GLUtils;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 import java.nio.ByteBuffer;
@@ -19,22 +23,62 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     final float[] viewProj = new float[16];
     private final float[] proj = new float[16], view = new float[16], model = new float[16], mvp = new float[16], base = new float[16];
     private int program, uMvp, uModel, uEye, uTint, aPos, aNormal, aColor;
-    private int cubeVbo, mapVbo, mapCount, zoneVbo, zoneCount, width = 1, height = 1;
+    private int cubeVbo, mapVbo, zoneVbo, zoneCount, width = 1, height = 1;
     private float fov = 75, spin;
     private final Map<Integer, float[]> smooth = new HashMap<>(); // x,y,z,fase jalan
     private final FloatBuffer line = buffer(12);
 
-    Renderer3D(Game game) { this.game = game; }
+    private final Context context;
+    private int uScale, uTex, white;
+    private final Map<String, Integer> textures = new HashMap<>();
+    private final int[] mapStart = new int[5], mapLength = new int[5];
+    private static final String[] MAP_TEX = {"tex_grass", "tex_brick", "tex_concrete", "tex_wood", "tex_leaves"};
+
+    Renderer3D(Context context, Game game) { this.context = context; this.game = game; }
+
+    private int texture(String name) {
+        Integer have = textures.get(name);
+        if (have != null) return have;
+        int[] id = {0};
+        GLES20.glGenTextures(1, id, 0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0]);
+        Bitmap b;
+        if (name.equals("white")) { b = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888); b.eraseColor(-1); }
+        else {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inScaled = false;
+            b = BitmapFactory.decodeResource(context.getResources(), context.getResources().getIdentifier(name, "drawable", context.getPackageName()), o);
+        }
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
+        b.recycle();
+        textures.put(name, id[0]);
+        return id[0];
+    }
+    private void use(int id) { GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id); }
+    private static int material(int color) {
+        switch (color) {
+            case 0xb5651d: case 0xa8763e: case 0x6d597a: return 1;
+            case 0x9c6b30: case 0x7a5230: case 0x6b4226: return 3;
+            case 0x2f7d32: return 4;
+            default: return 2;
+        }
+    }
 
     private static FloatBuffer buffer(int floats) { return ByteBuffer.allocateDirect(floats * 4).order(ByteOrder.nativeOrder()).asFloatBuffer(); }
 
     @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-        String vs = "uniform mat4 uMvp,uModel;uniform vec3 uEye;attribute vec3 aPos,aNormal,aColor;varying vec3 vColor;varying float vFog;"
+        String vs = "uniform mat4 uMvp,uModel;uniform vec3 uEye,uScale;attribute vec3 aPos,aNormal,aColor;varying vec3 vColor;varying float vFog;varying vec2 vUv;"
                 + "void main(){gl_Position=uMvp*vec4(aPos,1.0);vec3 n=normalize(mat3(uModel)*aNormal);"
+                + "vec3 p=aPos*uScale;vec3 a=abs(aNormal);vUv=a.y>0.5?p.xz:(a.x>0.5?vec2(p.z,-p.y):vec2(p.x,-p.y));"
                 + "vColor=aColor*(0.62+0.45*max(dot(n,vec3(0.37,0.84,0.39)),0.0));"
                 + "vFog=clamp((distance((uModel*vec4(aPos,1.0)).xyz,uEye)-45.0)/110.0,0.0,1.0);}";
-        String fs = "precision mediump float;uniform vec4 uTint;varying vec3 vColor;varying float vFog;"
-                + "void main(){gl_FragColor=vec4(mix(vColor*uTint.rgb,vec3(0.53,0.73,0.91),vFog),uTint.a);}";
+        String fs = "precision mediump float;uniform vec4 uTint;uniform sampler2D uTex;varying vec3 vColor;varying float vFog;varying vec2 vUv;"
+                + "void main(){gl_FragColor=vec4(mix(texture2D(uTex,vUv).rgb*vColor*uTint.rgb,vec3(0.53,0.73,0.91),vFog),uTint.a);}";
         program = GLES20.glCreateProgram();
         GLES20.glAttachShader(program, shader(GLES20.GL_VERTEX_SHADER, vs));
         GLES20.glAttachShader(program, shader(GLES20.GL_FRAGMENT_SHADER, fs));
@@ -43,23 +87,29 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         uEye = GLES20.glGetUniformLocation(program, "uEye"); uTint = GLES20.glGetUniformLocation(program, "uTint");
         aPos = GLES20.glGetAttribLocation(program, "aPos"); aNormal = GLES20.glGetAttribLocation(program, "aNormal");
         aColor = GLES20.glGetAttribLocation(program, "aColor");
+        uScale = GLES20.glGetUniformLocation(program, "uScale"); uTex = GLES20.glGetUniformLocation(program, "uTex");
+        textures.clear();
+        white = texture("white");
 
         float[] cube = new float[36 * 9];
         writeBox(cube, 0, -.5f, -.5f, -.5f, .5f, .5f, .5f, 0xffffffff);
         cubeVbo = vbo(cube);
 
         World w = game.world;
-        int grid = (int) (w.size / 4);
-        float[] map = new float[(w.boxes.size() + grid * grid * 4) * 36 * 9];
+        float[] map = new float[(w.boxes.size() + 1) * 36 * 9];
         int off = 0;
-        float cell = w.size * 2 / (grid * 2);
-        for (int i = 0; i < grid * 2; i++)
-            for (int k = 0; k < grid * 2; k++) {
-                float x = -w.size + i * cell, z = -w.size + k * cell;
-                off = writeQuad(map, off, x, z, x + cell, z + cell, (i + k) % 2 == 0 ? 0xff6a9a4b : 0xff649246);
+        for (int mat = 0; mat < 5; mat++) {
+            mapStart[mat] = off / 9;
+            if (mat == 0) off = writeQuad(map, off, -w.size, -w.size, w.size, w.size, 0xffffffff);
+            else for (World.Box b : w.boxes) {
+                if (material(b.color) != mat) continue;
+                // warna asli dicampur putih supaya teksturnya tetap terlihat
+                int c = mat == 1 && b.color == 0x6d597a ? 0xffb9a6d8 : mat == 2 && b.color == 0x4a5568 ? 0xff9aa6bd : 0xffffffff;
+                off = writeBox(map, off, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, c);
             }
-        for (World.Box b : w.boxes) off = writeBox(map, off, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 0xff000000 | b.color);
-        mapVbo = vbo(map); mapCount = off / 9;
+            mapLength[mat] = off / 9 - mapStart[mat];
+        }
+        mapVbo = vbo(map);
 
         int seg = 48;
         float[] zone = new float[seg * 6 * 9];
@@ -128,17 +178,23 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         System.arraycopy(parent, 0, model, 0, 16);
         Matrix.translateM(model, 0, x, y, z);
         Matrix.scaleM(model, 0, w, h, d);
+        GLES20.glUniform3f(uScale, w * 2.2f, h * 2.2f, d * 2.2f);
         GLES20.glVertexAttrib3f(aColor, (c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f);
         matrices(model);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36);
     }
+    private boolean skinned(int skin) { return skin >= 0 && skin < 13; }
+    private void part(float[] m, int skin, float w, float h, float d, float x, float y, float z) {
+        if (skinned(skin)) use(texture("pat_" + skin));
+        box(m, w, h, d, skinned(skin) ? 0xffffffff : 0xff2b2f36, x, y, z);
+        use(white);
+    }
     private void gun(float[] m, int type, int skin) {
-        int c = skin >= 0 && skin < Data.SKINS.length ? Data.SKINS[skin].color : 0xff2b2f36;
         float len = Data.LEN[type];
-        box(m, .09f, .13f, len, c, 0, 0, -len / 2);
+        part(m, skin, .09f, .13f, len, 0, 0, -len / 2);
         box(m, .05f, .05f, len * .5f, 0xff14171c, 0, .03f, -len * 1.2f);
         box(m, .07f, .18f, .1f, 0xff14171c, 0, -.13f, -.08f);
-        if (type != Data.PISTOL) box(m, .08f, .1f, .25f, c, 0, -.02f, .12f);
+        if (type != Data.PISTOL) part(m, skin, .08f, .1f, .25f, 0, -.02f, .12f);
         if (type == Data.AR || type == Data.SMG) box(m, .06f, .2f, .1f, 0xff14171c, 0, -.14f, -len * .55f);
         if (type == Data.SNIPER) box(m, .08f, .08f, .35f, 0xff111111, 0, .12f, -len * .45f);
     }
@@ -165,9 +221,16 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         GLES20.glUniform3f(uEye, eye.x, eye.y + 1.6f, eye.z);
         GLES20.glUniform4f(uTint, 1, 1, 1, 1);
         Matrix.setIdentityM(base, 0);
+        GLES20.glUniform1i(uTex, 0);
         bind(mapVbo, true);
         matrices(base);
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mapCount);
+        for (int mat = 0; mat < 5; mat++) {
+            float k = mat == 0 ? .16f : mat == 3 ? .5f : .3f;
+            GLES20.glUniform3f(uScale, k, k, k);
+            use(texture(MAP_TEX[mat]));
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, mapStart[mat], mapLength[mat]);
+        }
+        use(white);
 
         bind(cubeVbo, false);
         spin += 2;
@@ -189,17 +252,19 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             s[3] = Math.hypot(dx, dz) > .008 ? s[3] + .2f : 0;
             if (!a.alive || a == self) continue;
             boolean mate = game.mode == Data.TDM && a.team == self.team;
-            int shirt = a.skinChar >= 0 && a.skinChar < Data.SKINS.length ? Data.SKINS[a.skinChar].color : mate ? 0xff2f6fed : 0xffd63a3a;
+            int shirt = skinned(a.skinChar) ? 0xffffffff : mate ? 0xff2f6fed : 0xffd63a3a;
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);
             float swing = (float) Math.sin(s[3]) * .25f;
             box(m, .28f, .75f, .3f, 0xff333a48, -.17f, .37f, swing);
             box(m, .28f, .75f, .3f, 0xff333a48, .17f, .37f, -swing);
+            if (skinned(a.skinChar)) use(texture("pat_" + a.skinChar));
             box(m, .72f, .7f, .4f, shirt, 0, 1.1f, 0);
+            box(m, .2f, .2f, .55f, shirt, .44f, 1.2f, -.2f);
+            use(white);
             box(m, .44f, .44f, .44f, 0xffe0ac7e, 0, 1.68f, 0);
             box(m, .48f, .14f, .48f, mate ? 0xff2f6fed : 0xffd63a3a, 0, 1.93f, 0);
-            box(m, .2f, .2f, .55f, shirt, .44f, 1.2f, -.2f);
             Matrix.translateM(m, 0, .34f, 1.2f, -.4f);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.pitch), 1, 0, 0);
             gun(m, a.gun(), a.skinGun);
@@ -209,6 +274,8 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         GLES20.glVertexAttrib3f(aNormal, 0, 1, 0);
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
         GLES20.glVertexAttrib3f(aColor, 1, .88f, .5f);
+        GLES20.glUniform3f(uScale, 0, 0, 0);
+        use(white);
         matrices(base);
         GLES20.glLineWidth(3);
         for (Game.Tracer t : game.tracers) {
@@ -223,6 +290,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             GLES20.glDepthMask(false);
             GLES20.glUniform4f(uTint, 1, 1, 1, .3f);
             bind(zoneVbo, true);
+            use(white);
             Matrix.setIdentityM(m, 0);
             Matrix.scaleM(m, 0, game.zoneR, 1, game.zoneR);
             matrices(m);
