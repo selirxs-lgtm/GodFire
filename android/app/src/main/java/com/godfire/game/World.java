@@ -15,6 +15,9 @@ public final class World {
     public final float size;
     public final List<Box> boxes = new ArrayList<>();
     private final List<float[]> spots = new ArrayList<>();
+    /** Titik tengah tiap rumah. */
+    public final List<float[]> houses = new ArrayList<>();
+    public static final int ROOF = 0x9e3b2f, FLOOR = 0x8a6a45;
     private static final float R = .42f, H = 1.8f;
 
     public World(long seed, float size) {
@@ -22,15 +25,19 @@ public final class World {
         Random r = new Random(seed);
         for (int s = -1; s <= 1; s += 2) { add(s * (size + 1), 0, 2, size * 2 + 4, 6, 0x4a5568); add(0, s * (size + 1), size * 2 + 4, 2, 6, 0x4a5568); }
         boolean big = size > 60;
-        int[] house = {0xb5651d, 0x8d99ae, 0xa8763e, 0x6d597a};
-        for (int i = 0, made = 0, n = big ? 16 : 4; i < n * 8 && made < n; i++) {
-            float[] p = spot(r, 8); if (p == null) continue; made++;
-            float x = p[0], z = p[1]; int c = house[r.nextInt(4)];
-            for (int s = -1; s <= 1; s += 2) {
-                add(x - 3, z + s * 4, 3, .4f, 3.4f, c); add(x + 3, z + s * 4, 3, .4f, 3.4f, c);
-                add(x + s * 4.5f, z, .4f, 7.6f, 3.4f, c);
+        int[] paint = {0xb5651d, 0x8d99ae, 0xa8763e, 0x6d597a};
+        if (big) {
+            for (int i = 0, n = 26; i < 400 && houses.size() < n; i++) {
+                float[] p = spot(r, 7.5f);
+                if (p != null) house(p[0], p[1], paint[r.nextInt(4)]);
             }
-            add(x - 2, z, 1.4f, 1.4f, 1, 0x7a5230);
+        } else {
+            // 4 vs 4: posisi simetris supaya adil
+            float[][] at = {{0, 0}, {-19, -20}, {19, 20}, {-19, 20}, {19, -20}};
+            for (float[] p : at) {
+                spots.add(new float[]{p[0], p[1], 7.5f});
+                house(p[0], p[1], paint[r.nextInt(4)]);
+            }
         }
         for (int i = 0, made = 0, n = big ? 70 : 18; i < n * 8 && made < n; i++) {
             float[] p = spot(r, 2.5f); if (p == null) continue; made++;
@@ -44,6 +51,32 @@ public final class World {
             add(p[0], p[1], .7f, .7f, 2.6f, 0x6b4226);
             boxes.add(new Box(p[0], p[1], 2.6f, 2.6f, 1.8f, 0x2f7d32, 2.6f));
         }
+    }
+    /** Rumah 10 x 9: dua pintu (depan-belakang), jendela di semua sisi, atap, dan peti di dalam. */
+    private void house(float x, float z, int c) {
+        houses.add(new float[]{x, z});
+        for (int s = -1; s <= 1; s += 2) {
+            float wz = z + s * 4.5f, wx = x + s * 5;
+            // sisi berpintu: pintu di tengah, satu jendela di kiri dan kanan
+            for (int side = -1; side <= 1; side += 2) {
+                add(x + side * 1.5f, wz, 1, .4f, 3.4f, c);
+                window(x + side * 2.8f, wz, 1.6f, .4f, c);
+                add(x + side * 4.3f, wz, 1.4f, .4f, 3.4f, c);
+            }
+            boxes.add(new Box(x, wz, 2, .4f, 1.0f, c, 2.4f)); // kusen atas pintu
+            // sisi samping: satu jendela lebar di tengah
+            add(wx, z - 2.75f, .4f, 3.1f, 3.4f, c);
+            add(wx, z + 2.75f, .4f, 3.1f, 3.4f, c);
+            window(wx, z, .4f, 2.4f, c);
+        }
+        boxes.add(new Box(x, z, 11, 10, .35f, ROOF, 3.4f));
+        boxes.add(new Box(x, z, 10, 9, .03f, FLOOR, 0));
+        add(x - 3.6f, z - 2.8f, 1.6f, 1.6f, 1.1f, 0x7a5230);
+        add(x + 3.6f, z + 2.8f, 1.6f, 1.6f, 1.1f, 0x7a5230);
+    }
+    private void window(float x, float z, float w, float d, int c) {
+        add(x, z, w, d, 1.1f, c);
+        boxes.add(new Box(x, z, w, d, 1.15f, c, 2.25f));
     }
     private void add(float x, float z, float w, float d, float h, int c) { boxes.add(new Box(x, z, w, d, h, c, 0)); }
     private float[] spot(Random r, float rad) {

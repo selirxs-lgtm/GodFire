@@ -208,7 +208,20 @@ icon(1, lambda d: (d.rounded_rectangle([60,22,150,44],5,fill=G), d.rectangle([14
 icon(2, lambda d: (d.polygon([(10,30),(60,24),(66,44),(18,62)],fill=K), d.rectangle([60,24,110,46],fill=G), d.rectangle([108,24,190,32],fill=G), d.rectangle([108,36,184,42],fill=K), d.rounded_rectangle([118,34,156,52],5,fill=G), d.polygon([(68,46),(86,46),(78,68),(62,66)],fill=K)))
 icon(3, lambda d: (d.polygon([(6,32),(44,28),(52,46),(10,58)],fill=K), d.rectangle([42,26,130,46],fill=G), d.rectangle([128,30,166,44],fill=K), d.rectangle([164,34,194,40],fill=G), d.polygon([(66,46),(82,46),(76,70),(60,68)],fill=K), d.polygon([(94,46),(112,46),(124,74),(108,78)],fill=G), d.rectangle([66,18,104,26],fill=G)))
 icon(4, lambda d: (d.polygon([(4,34),(46,30),(52,50),(8,60)],fill=K), d.rectangle([44,32,120,48],fill=G), d.rectangle([118,36,196,42],fill=G), d.rounded_rectangle([58,10,118,26],7,fill=K), d.rectangle([74,24,82,34],fill=K), d.polygon([(64,48),(80,48),(74,70),(58,68)],fill=K), d.rectangle([92,48,106,62],fill=G)))
-icon(5, lambda d: (d.rounded_rectangle([64,14,136,70],8,fill=(240,240,240,255)), d.rectangle([92,24,108,60],fill=(229,57,53,255)), d.rectangle([80,34,120,50],fill=(229,57,53,255))))
+def medkit():
+    """tas P3K 256 x 256"""
+    im = Image.new('RGBA', (256, 256), (0,0,0,0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([84,28,172,86], 22, outline=(30,34,44,255), width=18)
+    d.rounded_rectangle([14,62,242,232], 30, fill=(120,18,18,255))
+    d.rounded_rectangle([20,66,236,218], 26, fill=(214,45,45,255))
+    d.rounded_rectangle([32,74,224,104], 14, fill=(240,90,80,255))
+    d.rectangle([20,108,236,116], fill=(130,22,22,255))
+    for x in (52, 178): d.rounded_rectangle([x,96,x+26,134], 6, fill=(255,196,30,255), outline=(120,80,0,255), width=4)
+    d.ellipse([78,108,178,208], fill=(250,250,250,255))
+    d.rectangle([116,124,140,192], fill=(214,45,45,255)); d.rectangle([94,146,162,170], fill=(214,45,45,255))
+    return im
+medkit().save(OUT + 'medkit.png')
+item5 = Image.new('RGBA', (200, 80), (0,0,0,0)); item5.alpha_composite(medkit().resize((80, 80), Image.LANCZOS), (60, 0)); item5.save(OUT + 'item_5.png')
 icon(6, lambda d: (d.polygon([(64,8),(84,8),(100,22),(116,8),(136,8),(150,30),(134,40),(130,74),(70,74),(66,40),(50,30)],fill=(63,169,255,255)), d.line([(100,24),(100,70)],fill=(10,58,102,255),width=4)))
 
 # ---------- layar pembuka dan ikon aplikasi ----------

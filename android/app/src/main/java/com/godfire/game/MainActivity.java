@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
         applyMusicVolume();
         int rp = prefs.getInt("rp", 0);
         text(c, "Rank " + Data.rankLabel(rp) + "   ·   Gold " + prefs.getInt("gold", 0) + "   ·   Menang " + prefs.getInt("wins", 0) + "/" + prefs.getInt("games", 0), 14, 0xffffd54a);
+        text(c, "Level bot: " + Data.RANKS[Data.rankIndex(rp)] + " (makin tinggi rank, makin jago)", 11, 0xffaab2c5);
         LinearLayout inputs = row(c);
         EditText name = field(inputs, prefs.getString("name", "Player"), "Nama", 14);
         EditText room = field(inputs, code, "Kode room (opsional)", 8);

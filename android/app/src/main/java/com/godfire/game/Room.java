@@ -16,7 +16,7 @@ public final class Room {
     /** Memblokir beberapa detik; panggil di thread latar. */
     public static Room find(int mode, String code, Msg hello) throws Exception {
         Room r = new Room(Long.toHexString(new Random().nextLong()));
-        String root = "godfire3/" + mode + "/";
+        String root = "godfire4/" + mode + "/";
         String wanted = code.isEmpty() ? "+" : "k-" + code;
         LinkedHashSet<String> open = new LinkedHashSet<>();
         r.mqtt.listener = (topic, data) -> {

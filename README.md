@@ -13,7 +13,8 @@ Kalau HP bertanya, izinkan "Instal dari sumber tidak dikenal".
 Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipakai untuk spin skin.
 
 ## Cara main
-- **Lawan Bot**: tanpa internet.
+- **Lawan Bot**: tanpa internet. Bot makin jago sesuai rank.
+- Inventori: 1 pistol + 2 senjata. Ada rumah berpintu dan berjendela untuk berlindung.
 - **Main Online**: otomatis dicarikan room, slot kosong diisi bot setelah 20 detik.
 - **Main bareng teman**: mode dan kode room sama. Orang pertama jadi host.
 - Geser kiri untuk jalan, kanan untuk melihat. Sensitivitas di Pengaturan.

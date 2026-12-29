@@ -63,7 +63,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     private static int material(int color) {
         switch (color) {
             case 0xb5651d: case 0xa8763e: case 0x6d597a: return 1;
-            case 0x9c6b30: case 0x7a5230: case 0x6b4226: return 3;
+            case 0x9c6b30: case 0x7a5230: case 0x6b4226: case World.ROOF: case World.FLOOR: return 3;
             case 0x2f7d32: return 4;
             default: return 2;
         }
@@ -104,7 +104,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             else for (World.Box b : w.boxes) {
                 if (material(b.color) != mat) continue;
                 // warna asli dicampur putih supaya teksturnya tetap terlihat
-                int c = mat == 1 && b.color == 0x6d597a ? 0xffb9a6d8 : mat == 2 && b.color == 0x4a5568 ? 0xff9aa6bd : 0xffffffff;
+                int c = mat == 1 && b.color == 0x6d597a ? 0xffb9a6d8 : mat == 2 && b.color == 0x4a5568 ? 0xff9aa6bd : b.color == World.ROOF ? 0xffd0604e : 0xffffffff;
                 off = writeBox(map, off, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, c);
             }
             mapLength[mat] = off / 9 - mapStart[mat];
@@ -183,6 +183,22 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         matrices(model);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36);
     }
+    /** Tas P3K: badan merah, tutup, pegangan, pengunci, dan lambang putih di depan-belakang-atas. */
+    private void medkit(float[] m) {
+        box(m, .72f, .42f, .34f, 0xffd32f2f, 0, 0, 0);
+        box(m, .74f, .05f, .36f, 0xff8e1b1b, 0, .09f, 0);
+        box(m, .05f, .12f, .08f, 0xff20242c, -.13f, .26f, 0);
+        box(m, .05f, .12f, .08f, 0xff20242c, .13f, .26f, 0);
+        box(m, .31f, .05f, .08f, 0xff20242c, 0, .33f, 0);
+        for (int s = -1; s <= 1; s += 2) {
+            box(m, .08f, .09f, .02f, 0xffffc107, s * .24f, .09f, .185f);
+            box(m, .08f, .09f, .02f, 0xffffc107, s * .24f, .09f, -.185f);
+            box(m, .22f, .07f, .02f, 0xffffffff, 0, -.07f, s * .176f);
+            box(m, .07f, .22f, .02f, 0xffffffff, 0, -.07f, s * .176f);
+        }
+        box(m, .24f, .02f, .08f, 0xffffffff, 0, .215f, 0);
+        box(m, .08f, .02f, .24f, 0xffffffff, 0, .215f, 0);
+    }
     private boolean skinned(int skin) { return skin >= 0 && skin < 13; }
     private void part(float[] m, int skin, float w, float h, float d, float x, float y, float z) {
         if (skinned(skin)) use(texture("pat_" + skin));
@@ -240,7 +256,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             Matrix.translateM(m, 0, l.x, .55f, l.z);
             box(m, .08f, 1.6f, .08f, 0xffffd54a, 0, 1.1f, 0);
             Matrix.rotateM(m, 0, spin, 0, 1, 0);
-            if (l.kind == Data.MED) { box(m, .6f, .35f, .45f, 0xffffffff, 0, 0, 0); box(m, .3f, .37f, .1f, 0xffe53935, 0, 0, 0); box(m, .1f, .37f, .3f, 0xffe53935, 0, 0, 0); }
+            if (l.kind == Data.MED) medkit(m);
             else if (l.kind == Data.ARMOR) box(m, .6f, .65f, .25f, 0xff3fa9ff, 0, 0, 0);
             else gun(m, l.kind, -1);
         }

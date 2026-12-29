@@ -44,8 +44,9 @@ final class Hud extends View {
             case "reload": return r(w - 180, 227, 58, 58);
             case "med": return r(w / 2 + 140, 338, 56, 44);
             case "pick": return r(w - 340, 196, 140, 44);
-            case "slot0": return r(w / 2 - 130, 306, 126, 40);
-            case "slot1": return r(w / 2 + 4, 306, 126, 40);
+            case "slot0": return r(w / 2 - 130, 306, 84, 40);
+            case "slot1": return r(w / 2 - 42, 306, 84, 40);
+            case "slot2": return r(w / 2 + 46, 306, 84, 40);
             case "quit": return r(142, 8, 40, 32);
             default:
                 int k = Integer.parseInt(id.substring(3));
@@ -57,7 +58,7 @@ final class Hud extends View {
     private String hit(float x, float y) {
         if (game.phase == Game.BUY && game.self.alive)
             for (int k = 0; k < Data.SHOP.length; k++) if (rect("buy" + k).contains(x, y)) return "buy" + k;
-        for (String id : new String[]{"fire", "fire2", "jump", "ads", "reload", "med", "pick", "slot0", "slot1", "quit"}) {
+        for (String id : new String[]{"fire", "fire2", "jump", "ads", "reload", "med", "pick", "slot0", "slot1", "slot2", "quit"}) {
             if (id.equals("pick") && game.nearLoot() == null) continue;
             if (rect(id).contains(x, y)) return id;
         }
@@ -220,9 +221,13 @@ final class Hud extends View {
         button(c, "jump", "LOMPAT", false, 0x77141822, 29);
         button(c, "ads", "SCOPE", game.ads, 0x77141822, 29);
         button(c, "reload", "RELOAD", false, 0x77141822, 29);
-        button(c, "med", game.heal > 0 ? String.format("%.1f", game.heal) : "✚ " + s.meds, false, 0x77141822, 10);
+        button(c, "med", "", false, 0x77141822, 10);
+        RectF med = rect("med");
+        c.drawBitmap(image("medkit"), null, new RectF(med.left + 8 * u, med.top + 4 * u, med.left + 44 * u, med.top + 40 * u), p);
+        text(c, game.heal > 0 ? String.format("%.1f", game.heal) : "x" + s.meds, med.right - 4 * u, med.bottom - 5 * u, 12, Color.WHITE, Paint.Align.RIGHT);
         button(c, "slot0", s.w[0] < 0 ? "-" : Data.NAME[s.w[0]], s.cur == 0, 0x77141822, 10);
         button(c, "slot1", s.w[1] < 0 ? "-" : Data.NAME[s.w[1]], s.cur == 1, 0x77141822, 10);
+        button(c, "slot2", s.w[2] < 0 ? "-" : Data.NAME[s.w[2]], s.cur == 2, 0x77141822, 10);
         button(c, "quit", "✕", false, 0x77141822, 8);
         Game.Loot near = s.alive ? game.nearLoot() : null;
         if (near != null) button(c, "pick", "AMBIL " + Data.NAME[near.kind], false, 0xcc3a2c00, 10);
@@ -242,7 +247,7 @@ final class Hud extends View {
             for (int i = 0; i < Data.SHOP.length; i++) {
                 int item = Data.SHOP[i];
                 RectF r = rect("buy" + i);
-                boolean owned = s.w[0] == item || s.w[1] == item || (item == Data.ARMOR && s.armor >= 100);
+                boolean owned = s.w[1] == item || s.w[2] == item || (item == Data.ARMOR && s.armor >= 100);
                 boolean can = s.coins >= Data.PRICE[item] && !owned;
                 fill(c, r, owned ? 0xff1d5c2a : can ? 0xff2c3348 : 0xff1c1f29, 10);
                 p.setColor(Color.WHITE); p.setAlpha(can || owned ? 255 : 90);
