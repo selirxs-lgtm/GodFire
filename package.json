@@ -1,0 +1,28 @@
+{
+  "name": "godfire",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/selirxs-lgtm/godfire.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/selirxs-lgtm/godfire/issues"
+  },
+  "homepage": "https://github.com/selirxs-lgtm/godfire#readme",
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "peer": "^1.0.2"
+  }
+}

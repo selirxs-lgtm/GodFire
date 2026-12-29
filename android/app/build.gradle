@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.godfire.game'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.godfire.game'
+        minSdk 24
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+    signingConfigs {
+        debug {
+            storeFile rootProject.file('godfire-debug.jks')
+            storePassword 'android'
+            keyAlias 'godfire'
+            keyPassword 'android'
+        }
+    }
+    sourceSets { main { assets.srcDirs = ['../../docs'] } }
+}
