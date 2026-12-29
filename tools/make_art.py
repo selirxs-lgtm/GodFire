@@ -272,3 +272,30 @@ for bar in range(16):
 mix = np.tanh(mix) * .8
 with wave.open(RES + '/raw/music.wav', 'wb') as f:
     f.setnchannels(1); f.setsampwidth(2); f.setframerate(HZ); f.writeframes((mix * 32000).astype('<i2').tobytes())
+
+# ---------- latar lobby ----------
+def lobby_bg():
+    w, h = 1600, 720; hz = 470
+    y, x = np.mgrid[0:h, 0:w]
+    a = blend(np.ones((h, w, 3)) * rgb(0x0b1030), np.clip(y / hz, 0, 1) ** 1.5, 0xc2451a)
+    a = blend(a, np.clip(1 - np.hypot(x - w/2, (y - hz) * 1.8) / 520, 0, 1) ** 1.6, 0xffc04a)
+    im = img(a); d = ImageDraw.Draw(im); r = random.Random(3)
+    for _ in range(160):
+        px, py = r.randrange(w), r.randrange(260); d.point((px, py), fill=(220, 225, 255))
+    for color, base, lo, hi, step in [((74, 28, 40), hz, 90, 200, 130), ((38, 16, 30), hz, 50, 150, 80)]:
+        px = -40
+        while px < w:
+            bw, bh = r.randint(step//2, step), r.randint(lo, hi)
+            if abs(px + bw/2 - w/2) < 230: bh //= 3
+            d.rectangle([px, base - bh, px + bw, base], fill=color)
+            for wy in range(base - bh + 14, base - 10, 22):
+                for wx in range(px + 10, px + bw - 12, 20):
+                    if r.random() < .22: d.rectangle([wx, wy, wx + 7, wy + 9], fill=(255, 176, 60))
+            px += bw + r.randint(2, 18)
+    d.rectangle([0, hz, w, h], fill=(22, 16, 26))
+    for i in range(-20, 21): d.line([(w/2 + i*60, hz), (w/2 + i*330, h)], fill=(92, 45, 40), width=2)
+    k = 6
+    while k < h - hz:
+        d.line([(0, hz + k), (w, hz + k)], fill=(92, 45, 40), width=2); k = int(k * 1.45) + 3
+    return im
+lobby_bg().save(OUT + 'lobby_bg.png')

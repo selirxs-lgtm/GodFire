@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
         String demo = getIntent().getStringExtra("demo"); // dipakai tes otomatis
         if ("tdm".equals(demo) || "br".equals(demo)) { mode = demo.equals("br") ? Data.BR : Data.TDM; playBots(); }
         else if ("spin".equals(demo)) spinScreen();
+        else if ("online".equals(demo)) playOnline();
     }
 
     // ---------- komponen tampilan ----------
@@ -126,32 +127,109 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    // ---------- menu ----------
+    // ---------- lobby utama ----------
+    private FrameLayout stage() {
+        FrameLayout f = new FrameLayout(this);
+        ImageView bg = new ImageView(this);
+        bg.setImageResource(R.drawable.lobby_bg);
+        bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        f.addView(bg);
+        setContentView(f);
+        immersive();
+        return f;
+    }
+    private LinearLayout panel(FrameLayout parent, int gravity) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, gravity);
+        lp.setMargins(dp(16), dp(10), dp(16), dp(10));
+        parent.addView(l, lp);
+        return l;
+    }
+    private void ask(String title, String value, int max, java.util.function.Consumer<String> done) {
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER);
+        EditText e = field(box, value, title, max);
+        e.setTextColor(Color.BLACK);
+        e.setBackgroundColor(0xffeeeeee);
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+                .setPositiveButton("Simpan", (d, w) -> done.accept(e.getText().toString().trim()))
+                .setNegativeButton("Batal", null)
+                .setOnDismissListener(d -> immersive()).show();
+    }
     private void home() {
-        LinearLayout c = screen();
+        leave();
         inMenu = true;
-        text(c, "GODFIRE", 40, 0xffffb000).setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
         applyMusicVolume();
-        int rp = prefs.getInt("rp", 0);
-        text(c, "Rank " + Data.rankLabel(rp) + "   ·   Gold " + prefs.getInt("gold", 0) + "   ·   Menang " + prefs.getInt("wins", 0) + "/" + prefs.getInt("games", 0), 14, 0xffffd54a);
-        text(c, "Level bot: " + Data.RANKS[Data.rankIndex(rp)] + " (makin tinggi rank, makin jago)", 11, 0xffaab2c5);
-        LinearLayout inputs = row(c);
-        EditText name = field(inputs, prefs.getString("name", "Player"), "Nama", 14);
-        EditText room = field(inputs, code, "Kode room (opsional)", 8);
-        Runnable keep = () -> {
-            String n = name.getText().toString().trim();
+        FrameLayout f = stage();
+        int rp = prefs.getInt("rp", 0), tier = Data.rankIndex(rp);
+
+        AvatarView avatar = new AvatarView(this, equipped(Data.GUN), equipped(Data.CHAR));
+        FrameLayout.LayoutParams mid = new FrameLayout.LayoutParams(dp(330), -1, Gravity.CENTER);
+        mid.setMargins(0, dp(52), 0, dp(14));
+        f.addView(avatar, mid);
+
+        // kartu profil
+        LinearLayout profile = panel(f, Gravity.TOP | Gravity.LEFT);
+        profile.setBackground(shape(0xbb11131b, 0xffffb000, dp(12)));
+        profile.setPadding(dp(12), dp(6), dp(12), dp(8));
+        text(profile, prefs.getString("name", "Player") + "  ✎", 16, Color.WHITE);
+        text(profile, Data.rankLabel(rp), 13, 0xffff8a3d);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress(tier == Data.RANKS.length - 1 ? 100 : rp % 100);
+        bar.getProgressDrawable().setTint(0xffff8a3d);
+        profile.addView(bar, new LinearLayout.LayoutParams(dp(160), dp(8)));
+        profile.setOnClickListener(v -> ask("Nama pemain", prefs.getString("name", ""), 14, n -> {
             if (!n.isEmpty()) prefs.edit().putString("name", n).apply();
-            code = room.getText().toString().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-        };
-        LinearLayout modes = row(c);
-        button(modes, (mode == Data.TDM ? "● " : "") + "4 VS 4", mode == Data.TDM, () -> { keep.run(); mode = Data.TDM; home(); });
-        button(modes, (mode == Data.BR ? "● " : "") + "BATTLE ROYALE", mode == Data.BR, () -> { keep.run(); mode = Data.BR; home(); });
-        LinearLayout play = row(c);
-        button(play, "MAIN ONLINE", true, () -> { keep.run(); playOnline(); });
-        button(play, "LAWAN BOT", true, () -> { keep.run(); playBots(); });
-        LinearLayout more = row(c);
-        button(more, "Spin & Skin", false, () -> { keep.run(); spinScreen(); });
-        button(more, "Pengaturan", false, () -> { keep.run(); settingsScreen(); });
+            home();
+        }));
+
+        LinearLayout wallet = panel(f, Gravity.TOP | Gravity.RIGHT);
+        wallet.setBackground(shape(0xbb11131b, 0xffffd54a, dp(12)));
+        wallet.setPadding(dp(12), dp(6), dp(12), dp(6));
+        text(wallet, "Gold  " + prefs.getInt("gold", 0), 17, 0xffffd54a);
+        text(wallet, "Menang " + prefs.getInt("wins", 0) + " / " + prefs.getInt("games", 0), 11, Color.WHITE);
+
+        LinearLayout title = panel(f, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        TextView logo = text(title, "GODFIRE", 30, 0xffffc107);
+        logo.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+        logo.setShadowLayer(12, 0, 4, 0xff7a1d00);
+
+        LinearLayout left = panel(f, Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        button(left, "SPIN & SKIN", false, this::spinScreen).setMinimumWidth(dp(140));
+        button(left, "PENGATURAN", false, this::settingsScreen).setMinimumWidth(dp(140));
+        button(left, code.isEmpty() ? "KODE ROOM" : "ROOM: " + code, false, () -> ask("Kode room (kosongkan untuk acak)", code, 8, v -> {
+            code = v.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+            home();
+        })).setMinimumWidth(dp(140));
+
+        LinearLayout right = panel(f, Gravity.BOTTOM | Gravity.RIGHT);
+        right.setGravity(Gravity.RIGHT);
+        modeCard(right, Data.TDM, "4 VS 4", "Menang 4 ronde");
+        modeCard(right, Data.BR, "BATTLE ROYALE", "16 pemain, 1 juara");
+        Button go = button(right, "MULAI ONLINE", true, this::playOnline);
+        go.setTextSize(22);
+        go.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+        go.getLayoutParams().width = dp(210);
+        go.getLayoutParams().height = dp(58);
+        button(right, "LAWAN BOT", false, this::playBots).getLayoutParams().width = dp(210);
+
+        LinearLayout info = panel(f, Gravity.BOTTOM | Gravity.LEFT);
+        text(info, "Level bot: " + Data.RANKS[tier], 11, 0xffffd9b0);
+    }
+    private void modeCard(ViewGroup parent, int m, String name, String about) {
+        boolean on = mode == m;
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(3), dp(10), dp(3));
+        card.setBackground(shape(on ? 0xdd6a3a05 : 0xbb11131b, on ? 0xffffb000 : 0xff3b425a, dp(10)));
+        text(card, name, 14, on ? 0xffffd54a : Color.WHITE);
+        text(card, about, 10, 0xffc8cede);
+        card.setOnClickListener(v -> { mode = m; home(); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(210), -2);
+        lp.setMargins(dp(4), dp(2), dp(4), dp(2));
+        parent.addView(card, lp);
     }
 
     private void slider(ViewGroup parent, String label, String key, float def, float min, float max) {
@@ -288,18 +366,33 @@ public class MainActivity extends Activity {
         start(new Game(mode, random.nextInt(), humans, tier(), false, null));
     }
 
+    /** Ruang tunggu online dengan slot pemain. */
     private void lobby(String status, List<String> players, Runnable startNow) {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xff0d0f14);
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout f = stage();
+        View dim = new View(this);
+        dim.setBackgroundColor(0xaa080a12);
+        f.addView(dim);
+        LinearLayout c = panel(f, Gravity.CENTER);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setPadding(dp(14), dp(20), dp(14), dp(14));
-        scroll.addView(c);
-        setContentView(scroll);
-        text(c, status, 18, Color.WHITE);
-        for (String n : players) text(c, n, 14, 0xff8fd0ff);
-        if (startNow != null && mode == Data.TDM) {
+        boolean br = mode == Data.BR;
+        text(c, br ? "BATTLE ROYALE" : "4 VS 4", 24, 0xffffc107).setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+        text(c, status, 14, Color.WHITE);
+        int slots = br ? 16 : 8, columns = br ? 8 : 4;
+        LinearLayout line = null;
+        for (int i = 0; i < slots; i++) {
+            if (i % columns == 0) line = row(c);
+            boolean taken = i < players.size();
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setBackground(shape(taken ? 0xee1d3a6e : 0x99171b26, taken ? 0xff6db8ff : 0xff3b425a, dp(10)));
+            picture(card, "icon", br ? 32 : 46, br ? 32 : 46).setAlpha(taken ? 1f : .2f);
+            text(card, taken ? players.get(i) : "Kosong", br ? 10 : 13, taken ? Color.WHITE : 0xff777f95).setSingleLine();
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(br ? 70 : 130), dp(br ? 62 : 82));
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            line.addView(card, lp);
+        }
+        if (startNow != null && !br) {
             CheckBox box = new CheckBox(this);
             box.setText("Semua pemain satu tim"); box.setTextColor(Color.WHITE); box.setChecked(sameTeam);
             box.setOnCheckedChangeListener((v, on) -> sameTeam = on);
@@ -307,7 +400,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout r = row(c);
         if (startNow != null) button(r, "MULAI SEKARANG", true, startNow);
-        button(r, "Batal", false, this::home);
+        button(r, "Keluar", false, this::home);
     }
 
     private void playOnline() {
