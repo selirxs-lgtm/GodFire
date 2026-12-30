@@ -47,15 +47,20 @@ public final class World {
         int[] paint = {0xb5651d, 0x8d99ae, 0xa8763e, 0x6d597a};
         if (big) {
             for (int i = 0, n = 26; i < 400 && houses.size() < n; i++) {
-                float[] p = spot(r, 7.5f);
-                if (p != null) house(p[0], p[1], paint[r.nextInt(4)]);
+                float[] p = spot(r, 8f);
+                if (p == null) continue;
+                if (houses.size() % 2 == 0) tower(p[0], p[1], paint[r.nextInt(4)], r.nextBoolean() ? 1 : -1);
+                else house(p[0], p[1], paint[r.nextInt(4)]);
             }
         } else {
             // 4 vs 4: posisi simetris supaya adil
             float[][] at = {{0, 0}, {-19, -20}, {19, 20}, {-19, 20}, {19, -20}};
             for (float[] p : at) {
-                spots.add(new float[]{p[0], p[1], 7.5f});
-                house(p[0], p[1], paint[r.nextInt(4)]);
+                spots.add(new float[]{p[0], p[1], 8f});
+                int c = paint[r.nextInt(4)];
+                // rumah sudut bertingkat, tangganya menghadap ke tengah peta
+                if (p[0] != 0) tower(p[0], p[1], c, p[0] > 0 ? -1 : 1);
+                else house(p[0], p[1], c);
             }
         }
         for (int i = 0, made = 0, n = big ? 70 : 18; i < n * 8 && made < n; i++) {
@@ -93,6 +98,38 @@ public final class World {
         add(x - 3.6f, z - 2.8f, 1.6f, 1.6f, 1.1f, 0x7a5230);
         add(x + 3.6f, z + 2.8f, 1.6f, 1.6f, 1.1f, 0x7a5230);
     }
+    /** Rumah 2 lantai: lantai bawah sama seperti rumah biasa, tangga di sisi {@code side}, lantai atas berjendela. */
+    private void tower(float x, float z, int c, int side) {
+        house(x, z, c);
+        float up = 3.75f, rise = up / 9;
+        for (int i = 0; i < 9; i++) add(x + side * 6.4f, z + 4.2f - i * .6f, 1.8f, .6f, rise * (i + 1), FLOOR);
+        boxes.add(new Box(x + side * 6.4f, z - 1.8f, 1.8f, 2.4f, .35f, FLOOR, 3.4f)); // bordes
+        for (int s = -1; s <= 1; s += 2) {
+            float wz = z + s * 4.5f;
+            for (int k = -1; k <= 1; k++) add(x + k * 4.3f, wz, 1.4f, .4f, 2.8f, c, up);
+            for (int k = -1; k <= 1; k += 2) window(x + k * 2.15f, wz, 2.9f, .4f, c, up);
+            float wx = x + s * 5;
+            if (s == side) { // pintu dari tangga
+                add(wx, z - 3.6f, .4f, 1.8f, 2.8f, c, up);
+                add(wx, z + 1.8f, .4f, 5.4f, 1.1f, c, up);
+                add(wx, z + 3.75f, .4f, 1.5f, 1.7f, c, up + 1.1f);
+                add(wx, z - .1f, .4f, 1.6f, 1.7f, c, up + 1.1f);
+                boxes.add(new Box(wx, z - 1.8f, .4f, 1.8f, .4f, c, up + 2.4f));
+            } else {
+                add(wx, z - 3f, .4f, 2.6f, 2.8f, c, up);
+                add(wx, z + 3f, .4f, 2.6f, 2.8f, c, up);
+                window(wx, z, .4f, 3.4f, c, up);
+            }
+        }
+        boxes.add(new Box(x, z, 11, 10, .3f, ROOF, up + 2.8f));
+        add(x - side * 3.2f, z - 2.6f, 1.6f, 1.6f, 1.1f, 0x7a5230, up);
+        add(x - side * 3.2f, z + 2.6f, 1.6f, 1.6f, 1.1f, 0x7a5230, up);
+    }
+    private void add(float x, float z, float w, float d, float h, int c, float y) { boxes.add(new Box(x, z, w, d, h, c, y)); }
+    private void window(float x, float z, float w, float d, int c, float y) {
+        add(x, z, w, d, 1.1f, c, y);
+        add(x, z, w, d, .55f, c, y + 2.25f);
+    }
     private void window(float x, float z, float w, float d, int c) {
         add(x, z, w, d, 1.1f, c);
         boxes.add(new Box(x, z, w, d, 1.15f, c, 2.25f));
@@ -123,8 +160,11 @@ public final class World {
     /** Gerakkan aktor; true kalau tertahan tembok. */
     public boolean move(Actor a, float dx, float dz, float dt) {
         boolean hit = false;
-        if (!blocked(a.x + dx, a.y, a.z)) a.x += dx; else hit = true;
-        if (!blocked(a.x, a.y, a.z + dz)) a.z += dz; else hit = true;
+        if (a.noclip) { a.x = Math.max(1 - size, Math.min(size - 1, a.x + dx)); a.z = Math.max(1 - size, Math.min(size - 1, a.z + dz)); }
+        else {
+            if (!blocked(a.x + dx, a.y, a.z)) a.x += dx; else hit = true;
+            if (!blocked(a.x, a.y, a.z + dz)) a.z += dz; else hit = true;
+        }
         a.vy -= gravity * dt;
         float ny = a.y + a.vy * dt, g = nGround(flat(), a.x, a.y, a.z);
         a.ground = ny <= g;
@@ -147,13 +187,15 @@ public final class World {
         return t0;
     }
     public float rayWall(float[] o, float[] d, float max) { return nRay(flat(), o[0], o[1], o[2], d[0], d[1], d[2], max); }
-    /** {jarak, 1 kalau kena kepala} */
+    /** {jarak, zona Data.LEGS..Data.HEAD} */
     public static float[] rayActor(Actor a, float[] o, float[] d) {
         float neck = a.crouch ? .9f : 1.45f, top = a.crouch ? 1.4f : 2;
         float k = a.scale;
         float body = slab(o, d, a.x - .45f * k, a.x + .45f * k, a.y, a.y + neck * k, a.z - .45f * k, a.z + .45f * k);
         float head = slab(o, d, a.x - .28f * k, a.x + .28f * k, a.y + neck * k, a.y + top * k, a.z - .28f * k, a.z + .28f * k);
-        return head <= body ? new float[]{head, 1} : new float[]{body, 0};
+        if (head <= body) return new float[]{head, Data.HEAD};
+        float h = body < 1e8f ? (o[1] + d[1] * body - a.y) / (neck * k) : 0; // tinggi titik kena, 0..1 sampai leher
+        return new float[]{body, h < .5f ? Data.LEGS : h < .76f ? Data.BODY : Data.CHEST};
     }
     public static float eye(Actor a) { return a.crouch ? 1.05f : 1.6f; }
     public boolean sees(Actor a, Actor b) {

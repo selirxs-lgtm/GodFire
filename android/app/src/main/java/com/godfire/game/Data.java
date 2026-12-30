@@ -41,6 +41,12 @@ public final class Data {
             PRICE[i] = Math.round(price[c] * (.85f + hit / wait * .3f) / 50) * 50;
         }
     }
+    public static final int LEGS = 0, BODY = 1, CHEST = 2, HEAD = 3;
+    public static final String[] ZONE_NAME = {"KAKI", "BADAN", "DADA", "KEPALA"};
+    /** Pengali per kelas senjata: kaki, badan, dada, kepala. */
+    private static final float[][] ZONE = {{.75f, 1, 1.2f, 2.1f}, {.7f, 1, 1.1f, 1.6f}, {.7f, 1, 1.2f, 1.4f}, {.7f, 1, 1.15f, 1.85f}, {.6f, 1, 1.25f, 2.6f}};
+    /** Damage satu peluru senjata g di bagian tubuh tertentu. */
+    public static float hit(int g, int zone) { return DMG[g] * ZONE[CLS[g]][Math.max(LEGS, Math.min(HEAD, zone))]; }
     public static boolean isGun(int k) { return k >= 0 && k < GUNS && CLS[k] >= 0; }
     /** Semua senjata satu kelas. */
     public static int[] ofClass(int c) {

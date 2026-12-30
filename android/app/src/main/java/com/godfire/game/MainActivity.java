@@ -1,5 +1,6 @@
 package com.godfire.game;
 
+import android.graphics.Typeface;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
@@ -824,42 +825,106 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Batal", null).setOnDismissListener(d -> immersive()).show();
     }
     private void adminMenu(FrameLayout frame, View[] menu, boolean hosting) {
-        if (menu[0] != null) frame.removeView(menu[0]);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(8), dp(6), dp(8), dp(8));
-        box.setBackground(shape(0xee11131b, 0xffffb000, dp(12)));
-        box.setClickable(true);
-        text(box, "ADMIN  ·  4 jari untuk sembunyikan", 13, 0xffffb000);
-        if (!hosting) text(box, "Kamu bukan host: Kebal, Damage 5x, Darah, Armor, Koin, dan Bekukan Bot tidak jalan.", 10, 0xffffb0a0);
-        {
-            LinearLayout tabs = row(box);
-            for (int t = 0; t < 3; t++) {
-                final int tab = t;
-                Button b = button(tabs, Cheats.TABS[t], adminTab == t, () -> { adminTab = tab; adminMenu(frame, menu, hosting); });
-                b.getLayoutParams().height = dp(34);
-            }
-            LinearLayout line = null;
-            for (int i = 0; i < 10; i++) {
-                if (i % 2 == 0) line = row(box);
-                final int item = i;
-                boolean on = cheats.get(adminTab, i);
-                Button b = button(line, (on ? "\u25cf " : "\u25cb ") + Cheats.NAMES[adminTab][i], false, () -> {
-                    cheats.toggle(adminTab, item);
-                    adminMenu(frame, menu, hosting);
-                });
-                b.setTextSize(12);
-                b.setBackground(shape(on ? 0xff1d6b32 : 0xff232838, on ? 0xff4cd964 : 0xff3b425a, dp(8)));
-                b.getLayoutParams().width = dp(190);
-                b.getLayoutParams().height = dp(34);
-                ((LinearLayout.LayoutParams) b.getLayoutParams()).setMargins(dp(3), dp(2), dp(3), dp(2));
-            }
+        int keep = 0;
+        if (menu[0] != null) {
+            keep = ((ScrollView) menu[0].findViewWithTag("list")).getScrollY();
+            frame.removeView(menu[0]);
         }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(10), dp(8), dp(10), dp(10));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xf20d1020, 0xf21a1038});
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(dp(1), 0xff00e5ff);
+        panel.setBackground(bg);
+        panel.setClickable(true);
+
+        TextView title = new TextView(this);
+        title.setText("GODFIRE  VIP MENU   \u00b7   4 jari untuk sembunyikan");
+        title.setTextSize(13);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xff00e5ff);
+        title.setPadding(dp(4), 0, 0, dp(4));
+        panel.addView(title);
+        if (!hosting) {
+            TextView warn = new TextView(this);
+            warn.setText("Bukan host: cheat yang mengubah darah, damage, dan bot tidak jalan.");
+            warn.setTextSize(10);
+            warn.setTextColor(0xffffb0a0);
+            panel.addView(warn);
+        }
+        LinearLayout body = new LinearLayout(this);
+        panel.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        body.addView(side, new LinearLayout.LayoutParams(dp(96), -1));
+        for (int t = 0; t < 3; t++) {
+            final int tab = t;
+            int count = 0;
+            for (int i = 0; i < Cheats.NAMES[t].length; i++) if (cheats.get(t, i)) count++;
+            TextView b = pill(Cheats.TABS[t] + (count > 0 ? "  " + count : ""), adminTab == t ? 0xff00b8d4 : 0xff1c2138, adminTab == t ? 0xff06121a : 0xffc8d0e8);
+            b.setOnClickListener(v -> { adminTab = tab; ((ScrollView) menu[0].findViewWithTag("list")).scrollTo(0, 0); adminMenu(frame, menu, hosting); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
+            lp.setMargins(0, dp(3), dp(8), dp(3));
+            side.addView(b, lp);
+        }
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(box);
-        menu[0] = scroll;
-        frame.addView(scroll, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        scroll.setTag("list");
+        scroll.addView(list);
+        body.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
+
+        if (adminTab == Cheats.AIM) {
+            LinearLayout zones = new LinearLayout(this);
+            zones.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = new TextView(this);
+            label.setText("AIM Silent kena:");
+            label.setTextSize(12);
+            label.setTextColor(0xffc8d0e8);
+            zones.addView(label, new LinearLayout.LayoutParams(dp(104), -2));
+            for (int z = Data.HEAD; z >= Data.LEGS; z--) {
+                final int zone = z;
+                TextView b = pill(Data.ZONE_NAME[z], cheats.zone == z ? 0xffff2d75 : 0xff1c2138, 0xffffffff);
+                b.setOnClickListener(v -> { cheats.zone = zone; adminMenu(frame, menu, hosting); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(32), 1);
+                lp.setMargins(dp(2), 0, dp(2), dp(4));
+                zones.addView(b, lp);
+            }
+            list.addView(zones);
+        }
+        LinearLayout line = null;
+        for (int i = 0; i < Cheats.NAMES[adminTab].length; i++) {
+            if (i % 2 == 0) { line = new LinearLayout(this); list.addView(line); }
+            final int item = i;
+            boolean on = cheats.get(adminTab, i);
+            TextView b = pill(Cheats.NAMES[adminTab][i] + (on ? "   ON" : ""), on ? 0xff00695c : 0xff171b2e, on ? 0xffffffff : 0xffaab2cc);
+            b.setOnClickListener(v -> { cheats.toggle(adminTab, item); adminMenu(frame, menu, hosting); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
+            lp.setMargins(dp(3), dp(2), dp(3), dp(2));
+            line.addView(b, lp);
+        }
+        if (Cheats.NAMES[adminTab].length % 2 == 1) line.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        final int y = keep;
+        scroll.post(() -> scroll.scrollTo(0, y));
+        menu[0] = panel;
+        int w = Math.min(dp(560), getResources().getDisplayMetrics().widthPixels - dp(24));
+        frame.addView(panel, new FrameLayout.LayoutParams(w, getResources().getDisplayMetrics().heightPixels - dp(20), Gravity.CENTER));
+    }
+    private TextView pill(String label, int fill, int color) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(12);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(dp(18));
+        t.setBackground(d);
+        return t;
     }
     private void leave() {
         session++;

@@ -22,6 +22,18 @@ public final class Game {
     public final List<Actor> actors = new ArrayList<>();
     public final List<Loot> loot = new ArrayList<>();
     public final List<Tracer> tracers = new ArrayList<>();
+    /** Angka damage yang melayang di atas musuh. */
+    public static final class Pop { public float x, y, z, amount, life, side; public boolean head; int id; }
+    public static final float POP_LIFE = 1;
+    public final List<Pop> pops = new ArrayList<>();
+    private int popCount;
+    private void pop(Actor a, float amount, boolean head) {
+        for (Pop p : pops) if (p.id == a.id && p.life > POP_LIFE - .06f) { p.amount += amount; p.head |= head; return; } // pelet shotgun digabung
+        Pop p = new Pop();
+        p.id = a.id; p.x = a.x; p.y = a.y + (a.crouch ? 1.5f : 2.1f) * a.scale; p.z = a.z;
+        p.amount = amount; p.head = head; p.life = POP_LIFE; p.side = (popCount++ % 3 - 1);
+        pops.add(p);
+    }
     public final LinkedList<String> feed = new LinkedList<>();
     public Actor self;
     public final int[] score = {0, 0};
@@ -362,16 +374,19 @@ public final class Game {
     void damage(Actor from, Actor to, float dmg, boolean head) {
         if (phase != PLAY || !to.alive || from == to || from.team == to.team || to.safe > 0) return;
         if (to == self && on(Cheats.MISC, 0)) return;
-        float d = dmg * (head ? 1.7f : 1) * (from == self && on(Cheats.MISC, 3) ? 5 : 1);
-        if (to.armor > 0) { float absorbed = Math.min(to.armor, d * .5f); to.armor -= absorbed; d -= absorbed; }
+        float d = dmg * (from == self && on(Cheats.MISC, 3) ? 5 : 1);
+        if (from == self && on(Cheats.AIM, Cheats.ONE_HIT)) d = to.hp;
+        else if (to.armor > 0) { float absorbed = Math.min(to.armor, d * .5f); to.armor -= absorbed; d -= absorbed; }
+        float taken = Math.max(0, Math.min(to.hp, d));
         to.hp -= d;
+        if (from == self && on(Cheats.MISC, Cheats.VAMPIRE)) self.hp = Math.min(self.maxHp, self.hp + taken * .5f);
         if (to.bot && to.target == null) { to.goal = to.lastSeen = new float[]{from.x, from.z}; to.memory = 3 + tier; to.think = Math.min(to.think, Math.max(.05f, .4f - tier * .07f)); }
         if (to.kind == 1 && to.skillCool <= 0 && to.hp < 250) castSkill(to, to.x, to.z);
         if (to.bot && to.kind == 0 && tier >= 3 && rnd.nextFloat() < .12f) { // bot pintar berlindung
             float dx = from.x - to.x, dz = from.z - to.z, n = (float) Math.hypot(dx, dz) + 1e-4f;
             if (n > 6) placeWall(to, to.x + dx / n * 1.8f, to.z + dz / n * 1.8f, Math.abs(dz) > Math.abs(dx), -1);
         }
-        emit(new Msg(Msg.HURT).i(to.id, from.id, head ? 1 : 0).f(from.x, from.z));
+        emit(new Msg(Msg.HURT).i(to.id, from.id, head ? 1 : 0).f(from.x, from.z, taken));
         if (to.hp <= 0) kill(to, from, head);
     }
     private void kill(Actor a, Actor by, boolean head) {
@@ -415,7 +430,8 @@ public final class Game {
         skillWait = Math.max(0, skillWait - dt);
         for (Iterator<Effect> it = effects.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
         for (Iterator<Tracer> it = tracers.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
-        toastTime -= dt; hurt = Math.max(0, hurt - dt); hitMark = Math.max(0, hitMark - dt); kick = Math.max(0, kick - dt * 6);
+        toastTime -= dt; hurt = Math.max(0, hurt - dt); hitMark = Math.max(0, hitMark - dt);
+        for (Iterator<Pop> it = pops.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove(); kick = Math.max(0, kick - dt * 6);
         if (room != null && (netTimer -= dt) <= 0) {
             netTimer = .08f;
             if (host) room.send(snapshot());
@@ -444,7 +460,7 @@ public final class Game {
         } else {
             zoneR = Math.max(6, world.size * 1.45f - Math.max(0, time - 30) * (world.size * 1.4f / 240));
             for (Actor a : actors)
-                if (a.alive && a.kind == 0 && Math.hypot(a.x, a.z) > zoneR && !(a == self && on(Cheats.MISC, 0))) {
+                if (a.alive && a.kind == 0 && Math.hypot(a.x, a.z) > zoneR && !(a == self && (on(Cheats.MISC, 0) || on(Cheats.MISC, Cheats.NO_ZONE)))) {
                     a.hp -= (3 + time / 40) * dt;
                     if (a.hp <= 0) kill(a, null, false);
                 }
@@ -550,6 +566,7 @@ public final class Game {
         if (best != a.cur) { a.cur = best; a.cool = Math.max(a.cool, .35f); }
     }
     private void botShoot(Actor a, Actor t, int g) {
+        if (on(Cheats.MISC, Cheats.BOTS_DISARMED)) return;
         if (a.ammo[a.cur] <= 0) { a.ammo[a.cur] = Data.MAG[g]; a.cool = Data.RELOAD[g]; return; }
         a.ammo[a.cur]--;
         a.cool = Data.RATE[g] * (Data.CLS[g] == Data.SMG || Data.CLS[g] == Data.AR ? 1.6f : 1.3f) + (rnd.nextFloat() < .12f ? .7f : 0);
@@ -562,14 +579,14 @@ public final class Game {
         for (int p = 0; p < Data.PELLETS[g]; p++) {
             float[] d = spread(v[0] / len, v[1] / len, v[2] / len, err);
             float dist = world.rayWall(o, d, Data.RANGE[g]);
-            Actor target = null; boolean head = false;
+            Actor target = null; int zone = Data.BODY;
             for (Actor b : actors) {
                 if (!b.alive || b == a) continue;
                 float[] h = World.rayActor(b, o, d);
-                if (h[0] < dist) { dist = h[0]; target = b; head = h[1] > 0; }
+                if (h[0] < dist) { dist = h[0]; target = b; zone = (int) h[1]; }
             }
             for (int k = 0; k < 3; k++) f[3 + p * 3 + k] = o[k] + d[k] * dist;
-            if (target != null) damage(a, target, Data.DMG[g] * Math.min(1, .62f + tier * .07f), head);
+            if (target != null) damage(a, target, Data.hit(g, zone) * Math.min(1, .62f + tier * .07f), zone == Data.HEAD);
         }
         emit(new Msg(Msg.SHOT).i(a.id, g).f(f));
     }
@@ -624,7 +641,9 @@ public final class Game {
     }
 
     // ---------- ping & quick chat ----------
-    public static final String[] CHATS = {"Musuh di sini!", "Butuh bantuan!", "Ayo maju!", "Bertahan di sini"};
+    public static final String[] CHATS = {"Musuh di sini!", "Butuh bantuan!", "Ayo maju!", "Bertahan di sini",
+            "Aku butuh medkit", "Awas sniper!", "Mundur dulu!", "Serang bareng!",
+            "Aku lindungi kamu", "Ikuti aku", "Mantap!", "Makasih", "Maaf", "GG!"};
     public static final class Ping { public int actor, type; public float x, y, z, life = 6; }
     public static final class Chat { public String text; public float life = 5; }
     public final List<Ping> pings = new ArrayList<>();
@@ -785,7 +804,8 @@ public final class Game {
             float angle = (float) Math.hypot(t[0], t[1] - self.pitch);
             if (!on(Cheats.AIM, 3) && angle > .6f) continue;
             if (!on(Cheats.AIM, 2) && !on(Cheats.AIM, 9) && !world.sees(self, a)) continue;
-            if (angle < bd) { bd = angle; best = a; }
+            float score = on(Cheats.AIM, Cheats.WEAKEST) ? a.hp + a.armor : angle;
+            if (score < bd) { bd = score; best = a; }
         }
         if (best != null) {
             float[] t = aimAt(best);
@@ -798,6 +818,8 @@ public final class Game {
         if (on(Cheats.MISC, 6)) self.hp = self.maxHp;
         if (on(Cheats.MISC, 7)) self.armor = 100;
         if (on(Cheats.MISC, 8) && mode != Data.BR) self.coins = 99999;
+        if (on(Cheats.MISC, Cheats.MEDS)) self.meds = Math.max(self.meds, 3);
+        if (on(Cheats.MISC, Cheats.NO_COOL)) self.skillCool = 0;
     }
 
     // ---------- aim lengket ----------
@@ -809,6 +831,7 @@ public final class Game {
     private float breakTime, holdTime;
 
     public synchronized Actor locked() { return lock; }
+    private float sticky() { return on(Cheats.AIM, Cheats.STICKY) ? 1.6f : assist; }
     private static float wrap(float a) { return (float) Math.atan2(Math.sin(a), Math.cos(a)); }
     /** {selisih yaw, pitch dada, pitch kepala, jarak} dari mata pemain ke target. */
     private float[] aimAt(Actor a) {
@@ -823,7 +846,7 @@ public final class Game {
         float[] t = aimAt(a);
         if (t[3] > Data.RANGE[self.gun()]) return -1;
         float side = Math.abs(t[0]), up = self.pitch < t[1] ? t[1] - self.pitch : self.pitch > t[2] ? self.pitch - t[2] : 0;
-        float cone = (.09f + .9f / Math.max(4, t[3])) * (.5f + assist) * slack;
+        float cone = (.09f + .9f / Math.max(4, t[3])) * (.5f + sticky()) * slack;
         if (side > cone || up > cone * 1.6f || !visible(self, a)) return -1;
         return (float) Math.hypot(side, up);
     }
@@ -831,7 +854,7 @@ public final class Game {
     private void aimAssist(float dt) {
         breakTime -= dt;
         holdTime = fire || aiming || ads ? .25f : holdTime - dt;
-        if (assist <= 0 || holdTime <= 0 || breakTime > 0 || !self.alive || phase != PLAY) { lock = null; return; }
+        if (sticky() <= 0 || holdTime <= 0 || breakTime > 0 || !self.alive || phase != PLAY) { lock = null; return; }
         if (lock != null && error(lock, 1.7f) < 0) lock = null;
         if (lock == null) {
             float best = 1e9f;
@@ -839,15 +862,15 @@ public final class Game {
         }
         if (lock == null) return;
         float[] t = aimAt(lock);
-        float pull = Math.min(1, dt * 14 * assist);
+        float pull = Math.min(1, dt * 14 * sticky());
         self.yaw += t[0] * pull;
         if (self.pitch < t[1]) self.pitch += (t[1] - self.pitch) * pull;
-        else if (self.pitch > t[2]) self.pitch += (t[2] - self.pitch) * Math.min(1, dt * 30 * assist);
+        else if (self.pitch > t[2]) self.pitch += (t[2] - self.pitch) * Math.min(1, dt * 30 * sticky());
     }
     public synchronized void toggleCrouch() { if (self.alive) self.crouch = !self.crouch; }
     public synchronized void startReload() {
         int g = self.gun();
-        if (reload <= 0 && self.ammo[self.cur] < Data.MAG[g]) { reload = Data.RELOAD[g]; fx.sound(3, .6f); }
+        if (reload <= 0 && self.ammo[self.cur] < Data.MAG[g]) { reload = on(Cheats.AIM, Cheats.FAST_RELOAD) ? .02f : Data.RELOAD[g]; fx.sound(3, .6f); }
     }
     public synchronized void swap(int slot) {
         if (self.w[slot] >= 0 && slot != self.cur) { self.cur = slot; reload = 0; cool = .3f; ads = false; }
@@ -885,33 +908,73 @@ public final class Game {
         if (!on(Cheats.MISC, 1)) self.ammo[self.cur]--;
         cool = Data.RATE[g] * (on(Cheats.MISC, 2) ? .35f : 1); heal = 0; kick = on(Cheats.AIM, 5) ? 0 : 1; fx.sound(Data.CLS[g] <= Data.SMG ? 0 : 1, 1);
         float[] o = {self.x, self.y + World.eye(self), self.z}, fw = forward();
-        float s = Data.SPREAD[g] * (ads ? .35f : Data.CLS[g] == Data.SNIPER ? 25 : 1) * (self.crouch ? .65f : 1) * (lock != null ? .6f : 1) * (on(Cheats.AIM, 6) ? 0 : 1);
+        float s = Data.SPREAD[g] * (ads ? .35f : Data.CLS[g] == Data.SNIPER && !on(Cheats.AIM, Cheats.NOSCOPE) ? 25 : 1) * (self.crouch ? .65f : 1) * (lock != null ? .6f : 1) * (on(Cheats.AIM, 6) ? 0 : 1);
         float range = on(Cheats.AIM, 7) ? 600 : Data.RANGE[g];
         float[] f = new float[3 + Data.PELLETS[g] * 3];
         System.arraycopy(o, 0, f, 0, 3);
         Map<Integer, Integer> hits = new HashMap<>();
+        Actor silent = silentTarget();
         for (int p = 0; p < Data.PELLETS[g]; p++) {
+            if (silent != null) { // peluru langsung ke bagian tubuh pilihan
+                float[] at = zonePoint(silent, cheats.zone);
+                System.arraycopy(at, 0, f, 3 + p * 3, 3);
+                hits.merge(silent.id * 4 + (on(Cheats.AIM, 4) ? Data.HEAD : cheats.zone), 1, Integer::sum);
+                continue;
+            }
             float[] d = spread(fw[0], fw[1], fw[2], s);
             float dist = on(Cheats.AIM, 9) ? range : world.rayWall(o, d, range);
-            Actor target = null; boolean head = false;
+            Actor target = null; int zone = Data.BODY;
             for (Actor a : actors) {
                 if (!a.alive || a == self || (on(Cheats.AIM, 9) && a.team == self.team)) continue;
                 float[] h = World.rayActor(a, o, d);
-                if (h[0] < dist) { dist = h[0]; target = a; head = h[1] > 0; }
+                if (h[0] < dist) { dist = h[0]; target = a; zone = (int) h[1]; }
             }
             for (int k = 0; k < 3; k++) f[3 + p * 3 + k] = o[k] + d[k] * dist;
-            if (target != null && target.team != self.team) hits.merge(target.id * 2 + (head || on(Cheats.AIM, 4) ? 1 : 0), 1, Integer::sum);
+            if (target != null && target.team != self.team) hits.merge(target.id * 4 + (on(Cheats.AIM, 4) ? Data.HEAD : zone), 1, Integer::sum);
         }
         Msg shot = new Msg(Msg.SHOT).i(self.id, g).f(f);
         addTracers(shot);
         if (room != null) room.send(shot);
         for (Map.Entry<Integer, Integer> h : hits.entrySet()) {
-            int id = h.getKey() / 2; boolean head = h.getKey() % 2 == 1;
-            if (host) for (int n = 0; n < h.getValue(); n++) damage(self, actors.get(id), Data.DMG[g], head);
-            else room.send(new Msg(Msg.HIT).i(id, g, head ? 1 : 0, h.getValue()));
+            int id = h.getKey() / 4, zone = h.getKey() % 4;
+            if (host) for (int n = 0; n < h.getValue(); n++) damage(self, actors.get(id), Data.hit(g, zone), zone == Data.HEAD);
+            else room.send(new Msg(Msg.HIT).i(id, g, zone, h.getValue()));
+            if (host && on(Cheats.AIM, Cheats.BOOM)) explode(actors.get(id), g);
         }
         if (!on(Cheats.AIM, 5)) self.pitch = Math.min(1.45f, self.pitch + (Data.CLS[g] == Data.SNIPER ? .03f : .006f));
         if (self.ammo[self.cur] == 0) startReload();
+    }
+    /** Titik tengah bagian tubuh, untuk AIM Silent. */
+    public static float[] zonePoint(Actor a, int zone) {
+        float neck = (a.crouch ? .9f : 1.45f) * a.scale;
+        float y = zone == Data.HEAD ? neck + .22f * a.scale : neck * (zone == Data.LEGS ? .28f : zone == Data.BODY ? .63f : .88f);
+        return new float[]{a.x, a.y + y, a.z};
+    }
+    /** Musuh yang akan kena AIM Silent walaupun peluru ditembakkan ke arah lain; null kalau tidak ada. */
+    public Actor silentTarget() {
+        if (!on(Cheats.AIM, Cheats.SILENT) || !self.alive) return null;
+        Actor best = null; float bd = 1e9f;
+        float range = on(Cheats.AIM, 7) ? 600 : Data.RANGE[self.gun()];
+        for (Actor a : actors) {
+            if (!enemy(a) || a.safe > 0) continue;
+            float[] t = aimAt(a);
+            if (t[3] > range || (on(Cheats.AIM, Cheats.SILENT_FOV) && Math.abs(t[0]) > .7f)) continue;
+            if (!on(Cheats.AIM, Cheats.SILENT_WALL) && !on(Cheats.AIM, 9) && !visible(self, a)) continue;
+            float score = on(Cheats.AIM, Cheats.WEAKEST) ? a.hp + a.armor : t[3];
+            if (score < bd) { bd = score; best = a; }
+        }
+        return best;
+    }
+    private void explode(Actor at, int g) {
+        for (Actor a : actors) if (a != at && enemy(a) && Math.hypot(a.x - at.x, a.z - at.z) < 4) damage(self, a, Data.hit(g, Data.BODY), false);
+    }
+    private void teleport() {
+        Actor best = null; double bd = 1e9;
+        for (Actor a : actors) if (enemy(a) && Math.hypot(a.x - self.x, a.z - self.z) < bd) { best = a; bd = Math.hypot(a.x - self.x, a.z - self.z); }
+        if (best == null) return;
+        float[] p = world.freeSpot(rnd, best.x, best.z, 5);
+        self.x = p[0]; self.z = p[1]; self.y = best.y; self.vy = 0;
+        self.yaw = (float) Math.atan2(-(best.x - self.x), -(best.z - self.z));
     }
     private void local(float dt) {
         cool -= dt;
@@ -922,7 +985,9 @@ public final class Game {
         if ((dash -= dt) > 0) { speed = 26 * dt; if (len < .1f) { mx = 0; my = 1; } }
         if (phase == BUY) speed = 0;
         float sin = (float) Math.sin(self.yaw), cos = (float) Math.cos(self.yaw);
-        if (jump && self.ground && phase != BUY) { if (self.crouch) self.crouch = false; else self.vy = on(Cheats.MISC, 5) ? 13 : 7.2f; }
+        self.noclip = on(Cheats.MISC, Cheats.NOCLIP);
+        if (on(Cheats.MISC, Cheats.TELEPORT) && phase == PLAY) { cheats.toggle(Cheats.MISC, Cheats.TELEPORT); teleport(); }
+        if (jump && (self.ground || on(Cheats.MISC, Cheats.FLY)) && phase != BUY) { if (self.crouch) self.crouch = false; else self.vy = on(Cheats.MISC, 5) ? 13 : 7.2f; }
         jump = false;
         world.move(self, (mx * cos - my * sin) * speed, (-mx * sin - my * cos) * speed, dt);
         if (reload > 0 && (reload -= dt) <= 0) self.ammo[self.cur] = Data.MAG[self.gun()];
@@ -981,7 +1046,7 @@ public final class Game {
         } else if (m.type == Msg.HIT && a.alive) {
             int g = m.i[1];
             if (!Data.isGun(g) || g != a.gun() || m.i[0] < 0 || m.i[0] >= actors.size()) return;
-            for (int n = 0; n < Math.min(m.i[3], Data.PELLETS[g]); n++) damage(a, actors.get(m.i[0]), Data.DMG[g], m.i[2] == 1);
+            for (int n = 0; n < Math.min(m.i[3], Data.PELLETS[g]); n++) damage(a, actors.get(m.i[0]), Data.hit(g, m.i[2]), m.i[2] == Data.HEAD);
         } else if (m.type == Msg.PICK) takeLoot(a, m.i[0]);
         else if (m.type == Msg.HEAL) healActor(a);
         else if (m.type == Msg.SPRAY && m.f.length >= 5) { m.i = new int[]{a.id}; m.type = Msg.SPRAY_FX; m.to = ""; emit(m); }
@@ -1087,7 +1152,10 @@ public final class Game {
             }
             case Msg.HURT:
                 if (m.i[0] == self.id) { hurt = .5f; heal = 0; hurtAngle = (float) Math.atan2(-(m.f[0] - self.x), -(m.f[1] - self.z)) - self.yaw; fx.sound(4, .8f); }
-                if (m.i[1] == self.id) { hitMark = .15f; headHit = m.i[2] == 1; fx.sound(2, .5f); }
+                if (m.i[1] == self.id) {
+                    hitMark = .15f; headHit = m.i[2] == 1; fx.sound(2, .5f);
+                    if (m.f.length > 2 && m.i[0] >= 0 && m.i[0] < actors.size()) pop(actors.get(m.i[0]), m.f[2], headHit);
+                }
                 break;
             case Msg.KILL: {
                 Actor v = actors.get(m.i[0]), k = m.i[1] < 0 ? null : actors.get(m.i[1]);

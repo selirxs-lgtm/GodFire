@@ -1,6 +1,8 @@
 package com.godfire.game;
 
 public final class Actor {
+    /** Cheat admin: berjalan menembus tembok. */
+    public boolean noclip;
     public int id, team, skinGun = -1, skinChar = -1, skinPet = -1;
     public String name;
     public boolean bot, alive = true, ground, crouch;

@@ -20,6 +20,7 @@ import javax.microedition.khronos.opengles.GL10;
 
 /** Menggambar dunia 3D dengan OpenGL ES 2.0. */
 final class Renderer3D implements GLSurfaceView.Renderer {
+    private static final float[] NIGHT_SKY = {.02f, .03f, .09f}, NIGHT_LIGHT = {.45f, .5f, .75f};
     private static final float[][] SKY = {{.53f, .73f, .91f}, {.85f, .5f, .32f}, {.07f, .1f, .2f}};
     private static final float[][] LIGHT = {{1, 1, 1}, {1.1f, .82f, .68f}, {.45f, .52f, .72f}};
     private int uSky, uLight;
@@ -366,7 +367,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         GLES20.glDisable(GLES20.GL_BLEND);
     }
     @Override public void onDrawFrame(GL10 gl) {
-        float[] sky = SKY[game.weather];
+        float[] sky = game.cheats.get(Cheats.VIS, Cheats.NIGHT) ? NIGHT_SKY : SKY[game.weather];
         GLES20.glClearColor(sky[0], sky[1], sky[2], 1);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         synchronized (game) { draw(); }
@@ -396,8 +397,8 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
 
         GLES20.glUseProgram(program);
-        GLES20.glUniform3fv(uSky, 1, SKY[game.weather], 0);
-        GLES20.glUniform3fv(uLight, 1, LIGHT[game.weather], 0);
+        GLES20.glUniform3fv(uSky, 1, sky, 0);
+        GLES20.glUniform3fv(uLight, 1, game.cheats.get(Cheats.VIS, Cheats.NIGHT) ? NIGHT_LIGHT : LIGHT[game.weather], 0);
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uRange"), fogStart, fogSpan);
         GLES20.glUniform1f(uFog, game.cheats.get(Cheats.VIS, 9) ? 0 : 1);
         GLES20.glUniform3f(uEye, ex, ey, ez);

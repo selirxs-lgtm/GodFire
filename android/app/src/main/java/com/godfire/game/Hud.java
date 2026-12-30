@@ -56,10 +56,13 @@ final class Hud extends View {
     private boolean chatOpen;
     private RectF chatRect(int k) {
         RectF b = rect("chat");
-        float w = 160 * u, h = 30 * u, step = 34 * u;
-        float x = b.right + 6 * u + w > getWidth() ? b.left - 6 * u - w : b.right + 6 * u;
-        float y = Math.max(0, Math.min(b.top, getHeight() - step * Game.CHATS.length));
-        return new RectF(x, y + k * step, x + w, y + k * step + h);
+        float w = 132 * u, h = 30 * u, step = 34 * u, col = w + 4 * u;
+        int rows = (Game.CHATS.length + 1) / 2;
+        float x = b.right + 6 * u + col * 2 > getWidth() ? b.left - 6 * u - col * 2 : b.right + 6 * u;
+        float y = Math.max(0, Math.min(b.top, getHeight() - step * rows));
+        x += (k / rows) * col;
+        y += (k % rows) * step;
+        return new RectF(x, y, x + w, y + h);
     }
     private String hit(float x, float y) {
         if (!game.self.alive) return rect("quit").contains(x, y) ? "quit" : "watch";
@@ -102,7 +105,7 @@ final class Hud extends View {
                 else if (id.equals("skill")) game.useSkill();
                 else if (id.equals("spray")) game.spray();
                 else if (id.equals("chat")) chatOpen = !chatOpen;
-                else if (id.startsWith("say")) { game.quickChat(id.charAt(3) - '0'); chatOpen = false; }
+                else if (id.startsWith("say")) { game.quickChat(Integer.parseInt(id.substring(3))); chatOpen = false; }
                 else if (id.startsWith("buy")) game.requestBuy(Data.shop(shopTab)[id.charAt(3) - '0']);
                 touches.put(pid, t);
             } else if (action == MotionEvent.ACTION_MOVE) {
@@ -185,7 +188,59 @@ final class Hud extends View {
                 fill(c, new RectF(x - half - 6 * u, feet[1] - h * Math.max(0, Math.min(1, a.hp / a.maxHp)), x - half - 2 * u, feet[1]), 0xff4cd964, 1);
             }
             if (k.get(Cheats.VIS, 1)) text(c, a.name, x, top[1] - 4 * u, 10, Color.WHITE, Paint.Align.CENTER);
+            if (k.get(Cheats.VIS, Cheats.ENEMY_GUN)) text(c, Data.NAME[a.gun()], x, feet[1] + 23 * u, 9, 0xff8fd0ff, Paint.Align.CENTER);
+            if (k.get(Cheats.VIS, Cheats.HP_TEXT)) text(c, (int) Math.ceil(a.hp) + " HP", x + half + 16 * u, top[1] + 10 * u, 10, 0xff4cd964, Paint.Align.CENTER);
+            if (k.get(Cheats.VIS, Cheats.SKELETON)) skeleton(c, a);
             if (k.get(Cheats.VIS, 2)) text(c, (int) Math.hypot(a.x - s.x, a.z - s.z) + " m", x, feet[1] + 12 * u, 10, 0xffffd54a, Paint.Align.CENTER);
+        }
+    }
+    /** Garis tulang: pasangan titik (samping, tinggi) relatif terhadap musuh. */
+    private static final float[][] BONES = {
+        {0, 1.62f, 0, .92f}, {0, 1.38f, -.34f, 1.18f}, {-.34f, 1.18f, -.4f, .86f}, {0, 1.38f, .34f, 1.18f}, {.34f, 1.18f, .4f, .86f},
+        {0, .92f, -.18f, .48f}, {-.18f, .48f, -.2f, .03f}, {0, .92f, .18f, .48f}, {.18f, .48f, .2f, .03f}};
+    private void skeleton(Canvas c, Actor a) {
+        float sx = (float) Math.cos(game.self.yaw), sz = -(float) Math.sin(game.self.yaw), k = a.scale, low = a.crouch ? .7f : 1;
+        p.setStrokeWidth(1.3f * u); p.setColor(0xffffffff);
+        for (float[] b : BONES) {
+            float[] from = project(a.x + sx * b[0] * k, a.y + b[1] * low * k, a.z + sz * b[0] * k);
+            if (from == null) continue;
+            float x = from[0], y = from[1];
+            float[] to = project(a.x + sx * b[2] * k, a.y + b[3] * low * k, a.z + sz * b[2] * k);
+            if (to != null) c.drawLine(x, y, to[0], to[1], p);
+        }
+    }
+    private void cheatOverlay(Canvas c, Actor s) {
+        Cheats k = game.cheats;
+        float W = getWidth(), H = getHeight(), cx = W / 2, cy = H / 2;
+        if (!s.alive) return;
+        int alive = 0;
+        float nearest = 1e9f;
+        for (Actor a : game.actors) {
+            if (!a.alive || a == s || a.team == s.team) continue;
+            alive++;
+            float dx = a.x - s.x, dz = a.z - s.z, d = (float) Math.hypot(dx, dz);
+            nearest = Math.min(nearest, d);
+            if (!k.get(Cheats.VIS, Cheats.ARROWS)) continue;
+            double turn = Math.atan2(-dx, -dz) - s.yaw;
+            if (Math.cos(turn) > .75) continue; // sudah terlihat di layar
+            float ax = cx - (float) Math.sin(turn) * 130 * u, ay = cy - (float) Math.cos(turn) * 130 * u;
+            c.save(); c.rotate((float) -Math.toDegrees(turn), ax, ay);
+            Path arrow = new Path();
+            arrow.moveTo(ax, ay - 9 * u); arrow.lineTo(ax + 7 * u, ay + 5 * u); arrow.lineTo(ax - 7 * u, ay + 5 * u); arrow.close();
+            p.setStyle(Paint.Style.FILL); p.setColor(0xddff3b3b); c.drawPath(arrow, p);
+            c.restore();
+        }
+        if (k.get(Cheats.VIS, Cheats.COUNT)) text(c, "MUSUH HIDUP: " + alive, cx, 62 * u, 12, 0xffff8080, Paint.Align.CENTER);
+        if (k.get(Cheats.VIS, Cheats.NEAR) && nearest < 14) text(c, "⚠ MUSUH DEKAT " + (int) nearest + " m", cx, 80 * u, 14, 0xffff3030, Paint.Align.CENTER);
+        if (k.get(Cheats.VIS, Cheats.AIM_LINE)) {
+            Actor t = game.silentTarget() != null ? game.silentTarget() : game.locked();
+            if (t != null) {
+                float[] z = Game.zonePoint(t, k.zone), at = project(z[0], z[1], z[2]);
+                if (at != null) {
+                    p.setStrokeWidth(1.5f * u); p.setColor(0xff00e5ff); c.drawLine(cx, cy, at[0], at[1], p);
+                    p.setStyle(Paint.Style.FILL); c.drawCircle(at[0], at[1], 4 * u, p);
+                }
+            }
         }
     }
     private void rain(Canvas c, float W, float H) {
@@ -226,6 +281,17 @@ final class Hud extends View {
             }
         }
         esp(c, s);
+        for (Game.Pop d : game.pops) {
+            float[] at = project(d.x, d.y, d.z);
+            if (at == null) continue;
+            float age = Game.POP_LIFE - d.life, x = at[0] + d.side * 18 * u, y = at[1] - age * 38 * u;
+            int alpha = (int) (255 * Math.min(1, d.life * 3));
+            float size = d.head ? 22 : 16;
+            String n = "-" + Math.max(1, Math.round(d.amount));
+            text(c, n, x + u, y + u, size, alpha << 24, Paint.Align.CENTER);
+            text(c, n, x, y, size, alpha << 24 | (d.head ? 0xff4040 : 0xffe066), Paint.Align.CENTER);
+        }
+        cheatOverlay(c, s);
         if (!scoped && s.alive) {
             if (game.locked() != null) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u); p.setColor(0xccff3030); c.drawCircle(cx, cy, 14 * u, p);
