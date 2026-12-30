@@ -239,9 +239,9 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     }
     private void pet(float[] m, Actor a, float[] s) {
         // punya sendiri digambar di depan supaya terlihat; punya orang lain di samping belakang
-        float ahead = a == game.self ? 1.9f : -.7f, side = a == game.self ? 1f : .8f;
+        float ahead = a == game.self ? 2.8f : -.7f, side = a == game.self ? 1.6f : .8f;
         float sin = (float) Math.sin(a.yaw), cos = (float) Math.cos(a.yaw);
-        float fly = Pets.flies(a.skinPet) ? 1.1f + (float) Math.sin(spin * .05f) * .12f : (float) Math.abs(Math.sin(s[3] * 1.5f)) * .12f;
+        float fly = Pets.flies(a.skinPet) ? (a == game.self ? .35f : 1.1f) + (float) Math.sin(spin * .05f) * .12f : (float) Math.abs(Math.sin(s[3] * 1.5f)) * .12f;
         Matrix.setIdentityM(m, 0);
         Matrix.translateM(m, 0, s[0] - sin * ahead + cos * side, s[1] + fly, s[2] - cos * ahead - sin * side);
         Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);

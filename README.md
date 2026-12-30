@@ -8,8 +8,8 @@ Kalau HP bertanya, izinkan "Instal dari sumber tidak dikenal".
 
 ## Mode
 - **1 VS 1**: duel cepat, menang 3 ronde.
+- **Latihan**: target bergerak di jarak 8-35 m, tidak menembak balik, tidak mengubah rank.
 - **4 vs 4**: siapa duluan menang **4 ronde** (tanpa seri). Tanpa looting. Tiap awal ronde ada toko 10 detik. Koin pertandingan bertambah (800, 1800, 2600, lalu 3400 per ronde), plus 300 per kill dan 500 kalau menang ronde.
-- **1 VS 1**: cepat, menang 3 ronde.
 - **Zombie Mafia**: 4 pemain lawan 5 gelombang zombie dengan bos yang makin besar.
 - **Skill** mengikuti baju: Dash Api, Asap Emas, atau Shield.
 - **Bos DON** muncul di Battle Royale saat tersisa 10; kalahkan dia untuk skin Legenda.
@@ -18,6 +18,9 @@ Kalau HP bertanya, izinkan "Instal dari sumber tidak dikenal".
 Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipakai untuk spin skin.
 
 ## Cara main
+- **Lobby**: profil, rank, koleksi di kiri; pilih mode di kanan, lalu tekan tombol oranye.
+- **Custom Room** bisa diatur: khusus sniper, nyawa 200%, gravitasi rendah.
+- **Pet** (lewat spin) memungut +2 gold per kill. Ada juga killcam, spray, prestige, dan suara karakter.
 - **Lawan Bot**: tanpa internet. Bot makin jago sesuai rank.
 - Tombol lompat dan jongkok. Letak, ukuran, dan kejelasan tombol bisa diatur di Pengaturan > Atur HUD.
 - **Aim lengket**: bidikan menempel ke musuh saat menembak; geser ke atas untuk ke kepala.
