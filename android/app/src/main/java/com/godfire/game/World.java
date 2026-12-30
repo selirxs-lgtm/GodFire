@@ -138,8 +138,9 @@ public final class World {
     /** {jarak, 1 kalau kena kepala} */
     public static float[] rayActor(Actor a, float[] o, float[] d) {
         float neck = a.crouch ? .9f : 1.45f, top = a.crouch ? 1.4f : 2;
-        float body = slab(o, d, a.x - .45f, a.x + .45f, a.y, a.y + neck, a.z - .45f, a.z + .45f);
-        float head = slab(o, d, a.x - .28f, a.x + .28f, a.y + neck, a.y + top, a.z - .28f, a.z + .28f);
+        float k = a.scale;
+        float body = slab(o, d, a.x - .45f * k, a.x + .45f * k, a.y, a.y + neck * k, a.z - .45f * k, a.z + .45f * k);
+        float head = slab(o, d, a.x - .28f * k, a.x + .28f * k, a.y + neck * k, a.y + top * k, a.z - .28f * k, a.z + .28f * k);
         return head <= body ? new float[]{head, 1} : new float[]{body, 0};
     }
     public static float eye(Actor a) { return a.crouch ? 1.05f : 1.6f; }

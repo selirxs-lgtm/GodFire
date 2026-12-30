@@ -10,6 +10,16 @@ public final class Actor {
     public final int[] w = {Data.PISTOL, -1, -1};
     public final int[] ammo = {Data.MAG[0], 0, 0};
     boolean gone;
+    /** 0 biasa, 1 bos DON, 2 zombie, 3 bos zombie. */
+    public int kind;
+    public float scale = 1, maxHp = 100, skillCool;
+    float stuck, best;
+    static int kindOf(String name) { return name.equals("DON") ? 1 : name.equals("Zombie") ? 2 : name.equals("Bos Zombie") ? 3 : 0; }
+    /** Ukuran dan darah bos ditentukan jenis dan gelombang. */
+    void shape(int wave) {
+        scale = kind == 1 ? 1.25f : kind == 3 ? 1.2f + wave * .18f : 1;
+        maxHp = kind == 1 ? 400 : kind == 3 ? 300 + 300 * wave : kind == 2 ? 60 + 18 * wave : 100;
+    }
     // otak bot
     float cool = 1, react, think, detour, dir, strafe = 1;
     Actor target;

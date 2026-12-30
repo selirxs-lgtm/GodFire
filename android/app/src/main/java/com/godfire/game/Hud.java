@@ -90,6 +90,7 @@ final class Hud extends View {
                 else if (id.equals("quit")) quit = true;
                 else if (id.startsWith("tab")) shopTab = id.charAt(3) - '0';
                 else if (id.equals("gloo")) game.gloo();
+                else if (id.equals("skill")) game.useSkill();
                 else if (id.startsWith("buy")) game.requestBuy(Data.shop(shopTab)[id.charAt(3) - '0']);
                 touches.put(pid, t);
             } else if (action == MotionEvent.ACTION_MOVE) {
@@ -253,7 +254,18 @@ final class Hud extends View {
         // info atas
         int left = (int) Math.max(0, game.mode != Data.BR ? game.phaseTime : Game.BR_TIME - game.time);
         String clock = left / 60 + ":" + (left % 60 < 10 ? "0" : "") + left % 60;
-        if (game.mode != Data.BR) {
+        for (Actor boss : game.actors) {
+            if (!boss.alive || (boss.kind != 1 && boss.kind != 3)) continue;
+            text(c, boss.name.toUpperCase(), cx, 56 * u, 12, 0xffff6b6b, Paint.Align.CENTER);
+            fill(c, new RectF(cx - 120 * u, 60 * u, cx + 120 * u, 68 * u), 0x99000000, 3);
+            fill(c, new RectF(cx - 120 * u, 60 * u, cx - 120 * u + 240 * u * Math.max(0, Math.min(1, boss.hp / boss.maxHp)), 68 * u), 0xffe53935, 3);
+        }
+        if (game.mode == Data.ZOMBIE) {
+            int left2 = 0, mates = 0;
+            for (Actor a : game.actors) if (a.alive) { if (a.team == s.team) mates++; else left2++; }
+            text(c, "Gelombang " + game.round + "/" + Data.WAVES + "  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
+            text(c, mates + " penyintas  ·  " + left2 + " zombie", cx, 38 * u, 11, 0xff9cff8a, Paint.Align.CENTER);
+        } else if (game.mode != Data.BR) {
             text(c, String.valueOf(game.score[s.team]), cx - 90 * u, 24 * u, 22, 0xff6db8ff, Paint.Align.CENTER);
             text(c, String.valueOf(game.score[1 - s.team]), cx + 90 * u, 24 * u, 22, 0xffff6b6b, Paint.Align.CENTER);
             text(c, "Ronde " + game.round + "  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
@@ -293,6 +305,7 @@ final class Hud extends View {
         button(c, "crouch", s.crouch ? "BERDIRI" : "JONGKOK", s.crouch, 0x77141822, 29);
         button(c, "ads", "SCOPE", game.ads, 0x77141822, 29);
         button(c, "reload", "RELOAD", false, 0x77141822, 29);
+        button(c, "skill", game.skillWait > 0 ? String.valueOf((int) Math.ceil(game.skillWait)) : Data.SKILL_NAME[Data.skill(s.skinChar)], false, game.skillWait > 0 ? 0x77141822 : 0xaa8a5a00, 29);
         button(c, "gloo", "GLOO " + s.gloo, false, 0x88106a9a, 29);
         button(c, "med", "", false, 0x77141822, 10);
         RectF med = rect("med");

@@ -2,11 +2,12 @@ package com.godfire.game;
 
 /** Semua angka penting game. */
 public final class Data {
-    public static final int TDM = 0, BR = 1, DUEL = 2;
-    public static final String[] MODE_NAME = {"4 VS 4", "BATTLE ROYALE", "1 VS 1"};
-    public static int players(int mode) { return mode == BR ? 16 : mode == DUEL ? 2 : 8; }
+    public static final int TDM = 0, BR = 1, DUEL = 2, ZOMBIE = 3;
+    public static final int WAVES = 5, ZOMBIES = 25, ZOMBIE_KILL_COINS = 80;
+    public static final String[] MODE_NAME = {"4 VS 4", "BATTLE ROYALE", "1 VS 1", "ZOMBIE MAFIA"};
+    public static int players(int mode) { return mode == BR ? 16 : mode == DUEL ? 2 : mode == ZOMBIE ? 4 : 8; }
     public static float mapSize(int mode) { return mode == BR ? 100 : mode == DUEL ? 30 : 44; }
-    public static int winRounds(int mode) { return mode == DUEL ? 3 : WIN_ROUNDS; }
+    public static int winRounds(int mode) { return mode == DUEL ? 3 : mode == ZOMBIE ? WAVES : WIN_ROUNDS; }
 
     public static final int PISTOL = 0, SMG = 1, SHOTGUN = 2, AR = 3, SNIPER = 4, MED = 5, ARMOR = 6;
     // senjata tambahan: nama, kelas, pengali damage, pengali jeda tembak, isi peluru
@@ -126,6 +127,16 @@ public final class Data {
         new Skin(WALL, "Gloo Emas", 3, 0xffca28),
         new Skin(WALL, "Gloo GODFIRE", 3, 0xff6f00),
     };
+    public static final String[] SKILL_NAME = {"DASH API", "ASAP EMAS", "SHIELD"};
+    public static final float SKILL_COOL = 20;
+    /** Skill mengikuti baju: 0 dash, 1 asap, 2 perisai. */
+    public static int skill(int skin) {
+        switch (skin) {
+            case 8: case 17: case 19: case 10: return 1;
+            case 11: case 12: case 18: return 2;
+            default: return 0;
+        }
+    }
     /** Gaya baju: warna celana, jenis kepala (0 topi, 1 helm, 2 ikat kepala, 3 tudung, 4 fedora), warna aksen. */
     public static int[] outfit(int skin) {
         switch (skin) {

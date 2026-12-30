@@ -220,6 +220,49 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         if (cls == Data.SNIPER) box(m, .08f, .08f, .35f, 0xff111111, 0, .12f, -len * .45f);
     }
 
+    private void zombie(float[] m, boolean boss, float swing) {
+        int skin = boss ? 0xff5f8f3a : 0xff7fae5a, cloth = boss ? 0xff4a1020 : 0xff4b4438;
+        box(m, .28f, .75f, .3f, 0xff2f2a24, -.17f, .37f, swing);
+        box(m, .28f, .75f, .3f, 0xff2f2a24, .17f, .37f, -swing);
+        box(m, .72f, .7f, .4f, cloth, 0, 1.1f, 0);
+        box(m, .18f, .18f, .75f, skin, -.44f, 1.3f, -.35f); // tangan terjulur
+        box(m, .18f, .18f, .75f, skin, .44f, 1.3f, -.35f);
+        box(m, .46f, .44f, .46f, skin, 0, 1.68f, 0);
+        box(m, .1f, .08f, .02f, 0xffff2020, -.1f, 1.73f, -.24f);
+        box(m, .1f, .08f, .02f, 0xffff2020, .1f, 1.73f, -.24f);
+        box(m, .24f, .07f, .02f, 0xff2a0a0a, 0, 1.55f, -.24f);
+        if (boss) { box(m, .56f, .1f, .56f, 0xff111111, 0, 1.93f, 0); box(m, .34f, .2f, .34f, 0xff111111, 0, 2.07f, 0); }
+    }
+    /** Perisai dan asap emas, digambar tembus pandang. */
+    private void effects() {
+        if (game.effects.isEmpty()) return;
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        GLES20.glDepthMask(false);
+        bind(cubeVbo, false);
+        use(white);
+        float[] m = new float[16];
+        for (Game.Effect e : game.effects) {
+            Matrix.setIdentityM(m, 0);
+            if (e.type == 2) {
+                if (e.actor < 0 || e.actor >= game.actors.size() || game.actors.get(e.actor) == game.viewer()) continue;
+                Actor a = game.actors.get(e.actor);
+                Matrix.translateM(m, 0, a.x, a.y, a.z);
+                GLES20.glUniform4f(uTint, 1, 1, 1, .3f);
+                box(m, 1.5f * a.scale, 2.3f * a.scale, 1.5f * a.scale, 0xff40c8ff, 0, 1.1f * a.scale, 0);
+            } else {
+                Matrix.translateM(m, 0, e.x, 0, e.z);
+                GLES20.glUniform4f(uTint, 1, 1, 1, Math.min(.5f, e.life * .25f));
+                for (int k = 0; k < 14; k++) {
+                    float turn = k * 2.4f + spin * .004f, far = .4f + (k % 4) * .65f, size = 1.3f + (k % 3) * .45f;
+                    box(m, size, size, size, k % 2 == 0 ? 0xffffc830 : 0xffe0a020, (float) Math.cos(turn) * far, .7f + (k % 5) * .35f, (float) Math.sin(turn) * far);
+                }
+            }
+        }
+        GLES20.glUniform4f(uTint, 1, 1, 1, 1);
+        GLES20.glDepthMask(true);
+        GLES20.glDisable(GLES20.GL_BLEND);
+    }
     @Override public void onDrawFrame(GL10 gl) {
         float[] sky = SKY[game.weather];
         GLES20.glClearColor(sky[0], sky[1], sky[2], 1);
@@ -292,6 +335,8 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);
+            Matrix.scaleM(m, 0, a.scale, a.scale, a.scale);
+            if (a.kind >= 2) { zombie(m, a.kind == 3, (float) Math.sin(s[3]) * .22f); continue; }
             float swing = (float) Math.sin(s[3]) * .25f;
             if (game.cheats.get(Cheats.VIS, 7) && a.team != self.team) { // terlihat menembus tembok
                 GLES20.glDisable(GLES20.GL_DEPTH_TEST);
@@ -365,6 +410,8 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             GLES20.glDepthMask(true);
             GLES20.glDisable(GLES20.GL_BLEND);
         }
+
+        effects();
 
         // senjata di tangan
         if (eye.alive && !(self.alive && game.ads && Data.CLS[self.gun()] == Data.SNIPER)) {

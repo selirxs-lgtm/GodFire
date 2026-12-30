@@ -42,6 +42,7 @@ public final class Game {
     public int weather;
     /** Jumlah kill lewat kepala, untuk misi harian. */
     public int headshots;
+    public boolean donKilled;
 
     private final Random rnd = new Random();
     private final int tier;
@@ -73,13 +74,15 @@ public final class Game {
                 a.name = h[0]; a.skinGun = Integer.parseInt(h[1]); a.skinChar = Integer.parseInt(h[2]);
                 if (!h[3].isEmpty()) remote.put(h[3], a);
             }
-            a.team = mode == Data.BR ? i : (!a.bot && sameTeam) ? 0 : count[0] <= count[1] ? 0 : 1;
+            a.team = mode == Data.BR ? i : mode == Data.ZOMBIE || (!a.bot && sameTeam) ? 0 : count[0] <= count[1] ? 0 : 1;
             if (mode != Data.BR) count[a.team]++;
             actors.add(a);
         }
         self = actors.get(0);
+        if (mode == Data.ZOMBIE) for (int i = 0; i < Data.ZOMBIES; i++) extra(i == Data.ZOMBIES - 1 ? "Bos Zombie" : "Zombie", 1);
         if (mode == Data.BR) {
             for (Actor a : actors) spawnBr(a);
+            extra("DON", actors.size()); // muncul saat tersisa 10
             int inside = world.houses.size() * 2;
             for (int i = 0; i < 70 + inside; i++) {
                 float[] p = i < inside ? world.freeSpot(rnd, world.houses.get(i / 2)[0], world.houses.get(i / 2)[1], 3)
@@ -102,6 +105,7 @@ public final class Game {
         for (int i = 0; i < n; i++) {
             Actor a = new Actor();
             a.id = i; a.name = start.s[i];
+            a.kind = Actor.kindOf(a.name); a.shape(1); if (a.kind > 0) a.alive = false;
             a.team = start.i[k++]; a.skinGun = start.i[k++]; a.skinChar = start.i[k++];
             a.x = start.f[f++]; a.z = start.f[f++]; a.yaw = start.f[f++];
             actors.add(a);
@@ -128,6 +132,23 @@ public final class Game {
         return m;
     }
 
+    private void extra(String name, int team) {
+        Actor a = new Actor();
+        a.id = actors.size(); a.name = name; a.kind = Actor.kindOf(name); a.team = team; a.bot = true; a.alive = false; a.meds = 0; a.gloo = 0;
+        if (a.kind == 1) { a.skinGun = 7; a.skinChar = 19; a.give(1, Data.ofClass(Data.AR)[1]); a.cur = 1; }
+        a.shape(1);
+        actors.add(a);
+    }
+    private boolean donOut;
+    private void spawnDon() {
+        int alive = 0; for (Actor a : actors) if (a.alive) alive++;
+        if (donOut || alive > 10 || alive < 2 || time < 20) return;
+        for (Actor a : actors) if (a.kind == 1) {
+            float[] p = world.freeSpot(rnd, 0, 0, Math.max(8, Math.min(world.size * .6f, zoneR * .5f)));
+            a.x = p[0]; a.z = p[1]; a.alive = true; a.hp = a.maxHp; a.safe = 2; donOut = true;
+            say("BOS DON MUNCUL!");
+        }
+    }
     private int randomGun(int cls) { int[] all = Data.ofClass(cls); return all[rnd.nextInt(all.length)]; }
     private void spawnBr(Actor a) {
         float[] p = world.freeSpot(rnd, 0, 0, world.size - 2);
@@ -144,14 +165,17 @@ public final class Game {
     private void startRound() {
         phase = BUY; phaseTime = BUY_TIME;
         clearWalls();
+        effects.clear(); skillWait = 0;
         int[] side = {0, 0};
         for (Actor a : actors) {
+            if (a.kind >= 2) { spawnZombie(a); continue; }
             if (!a.alive) { a.give(0, Data.PISTOL); a.give(1, -1); a.give(2, -1); a.cur = 0; a.armor = 0; }
             for (int s = 0; s < 3; s++) if (a.w[s] >= 0) a.ammo[s] = Data.MAG[a.w[s]];
             a.alive = !a.gone; a.gloo = 3; a.hp = 100; a.crouch = false; a.vy = 0; a.y = 0; a.target = null; a.goal = null; a.lastSeen = null;
             a.coins += Data.ROUND_COINS[Math.min(round, Data.ROUND_COINS.length) - 1];
             float sx = a.team == 0 ? -1 : 1;
-            float[] p = world.freeSpot(rnd, sx * (world.size - 6), (side[a.team]++ - 2) * 3f, 2);
+            float[] p = mode == Data.ZOMBIE ? world.freeSpot(rnd, (side[0]++ - 1.5f) * 3f, -10, 2)
+                    : world.freeSpot(rnd, sx * (world.size - 6), (side[a.team]++ - 2) * 3f, 2);
             a.x = p[0]; a.z = p[1]; a.yaw = sx > 0 ? (float) Math.PI / 2 : (float) -Math.PI / 2; a.pitch = 0;
             if (a.bot) botShop(a);
         }
@@ -165,6 +189,44 @@ public final class Game {
         }
         emit(m.i(i).f(f));
         reload = heal = cool = 0;
+    }
+    private void spawnZombie(Actor a) {
+        a.shape(round);
+        int index = a.id - (actors.size() - Data.ZOMBIES);
+        a.alive = a.kind == 3 || index < Math.min(6 + round * 4, Data.ZOMBIES - 1);
+        a.hp = a.maxHp; a.y = 0; a.vy = 0; a.stuck = 0; a.best = 1e9f; a.cool = 1; a.target = null;
+        double turn = rnd.nextDouble() * Math.PI * 2;
+        float[] p = world.freeSpot(rnd, (float) Math.cos(turn) * (world.size - 7), (float) Math.sin(turn) * (world.size - 7), 4);
+        a.x = p[0]; a.z = p[1];
+    }
+    /** Zombie mengejar penyintas terdekat lalu mencakar. */
+    private void zombie(Actor a, float dt) {
+        Actor t = null; float best = 1e9f;
+        for (Actor b : actors) {
+            if (!b.alive || b.team == a.team) continue;
+            float d = (float) Math.hypot(b.x - a.x, b.z - a.z);
+            if (d < best) { best = d; t = b; }
+        }
+        if (t == null) return;
+        float dx = (t.x - a.x) / (best + 1e-4f), dz = (t.z - a.z) / (best + 1e-4f);
+        a.yaw = (float) Math.atan2(-dx, -dz);
+        a.cool -= dt;
+        if (best < .9f + a.scale * .6f) {
+            a.stuck = 0;
+            if (a.cool <= 0) { a.cool = 1.1f; damage(a, t, a.kind == 3 ? 18 + round * 2 : 6 + round, false); }
+            return;
+        }
+        if (best < a.best - 1) { a.best = best; a.stuck = 0; }
+        if ((a.stuck += dt) > 6) { // tersangkut: muncul lagi di dekat mangsa
+            float[] p = world.freeSpot(rnd, t.x, t.z, 9);
+            a.x = p[0]; a.z = p[1]; a.stuck = 0; a.best = 1e9f;
+        }
+        if (a.detour > 0) { a.detour -= dt; dx = (float) Math.cos(a.dir); dz = (float) Math.sin(a.dir); }
+        float speed = (2.6f + round * .3f) * (a.kind == 3 ? .85f : 1) * dt;
+        if (world.move(a, dx * speed, dz * speed, dt)) {
+            if (a.ground && rnd.nextFloat() < .08f) a.vy = 7;
+            if (a.detour <= 0) { a.detour = .8f; a.dir = (float) Math.atan2(dz, dx) + (rnd.nextBoolean() ? 1.6f : -1.6f); }
+        }
     }
     private void botShop(Actor a) {
         if (a.armor < 50 && a.coins >= Data.PRICE[Data.ARMOR] && rnd.nextInt(7) <= tier + 2) buy(a, Data.ARMOR);
@@ -208,6 +270,11 @@ public final class Game {
     private void checkRound() {
         int[] alive = {0, 0}; float[] hp = {0, 0};
         for (Actor a : actors) if (a.alive) { alive[a.team]++; hp[a.team] += a.hp; }
+        if (mode == Data.ZOMBIE) {
+            if (alive[0] == 0 || phaseTime <= 0) endRound(1);
+            else if (alive[1] == 0) endRound(0);
+            return;
+        }
         if (alive[0] == 0 || alive[1] == 0) endRound(alive[0] > 0 ? 0 : alive[1] > 0 ? 1 : -1);
         else if (phaseTime <= 0) {
             if (alive[0] != alive[1]) endRound(alive[0] > alive[1] ? 0 : 1);
@@ -240,7 +307,8 @@ public final class Game {
         if (to.armor > 0) { float absorbed = Math.min(to.armor, d * .5f); to.armor -= absorbed; d -= absorbed; }
         to.hp -= d;
         if (to.bot && to.target == null) { to.goal = to.lastSeen = new float[]{from.x, from.z}; to.memory = 3 + tier; to.think = Math.min(to.think, Math.max(.05f, .4f - tier * .07f)); }
-        if (to.bot && tier >= 3 && rnd.nextFloat() < .12f) { // bot pintar berlindung
+        if (to.kind == 1 && to.skillCool <= 0 && to.hp < 250) castSkill(to, to.x, to.z);
+        if (to.bot && to.kind == 0 && tier >= 3 && rnd.nextFloat() < .12f) { // bot pintar berlindung
             float dx = from.x - to.x, dz = from.z - to.z, n = (float) Math.hypot(dx, dz) + 1e-4f;
             if (n > 6) placeWall(to, to.x + dx / n * 1.8f, to.z + dz / n * 1.8f, Math.abs(dz) > Math.abs(dx), -1);
         }
@@ -249,7 +317,7 @@ public final class Game {
     }
     private void kill(Actor a, Actor by, boolean head) {
         a.hp = 0; a.alive = false; a.deaths++;
-        if (by != null) { by.kills++; if (mode != Data.BR) by.coins += Data.KILL_COINS; }
+        if (by != null) { by.kills++; if (mode != Data.BR) by.coins += mode == Data.ZOMBIE ? Data.ZOMBIE_KILL_COINS : Data.KILL_COINS; }
         emit(new Msg(Msg.KILL).i(a.id, by == null ? -1 : by.id, head ? 1 : 0));
         if (mode == Data.BR) {
             int left = 0; for (Actor b : actors) if (b.alive) left++;
@@ -262,7 +330,7 @@ public final class Game {
         phase = DONE;
         int winner = -1;
         if (mode != Data.BR) {
-            winner = score[0] > score[1] ? 0 : 1;
+            winner = mode == Data.ZOMBIE ? (score[1] > 0 ? 1 : 0) : score[0] > score[1] ? 0 : 1;
         } else {
             Actor best = null;
             for (Actor a : actors) if (a.alive && (best == null || a.hp > best.hp)) best = a;
@@ -283,6 +351,8 @@ public final class Game {
         if (host) simulate(dt); else time += dt;
         local(dt);
         tickWalls(dt);
+        skillWait = Math.max(0, skillWait - dt);
+        for (Iterator<Effect> it = effects.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
         for (Iterator<Tracer> it = tracers.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
         toastTime -= dt; hurt = Math.max(0, hurt - dt); hitMark = Math.max(0, hitMark - dt); kick = Math.max(0, kick - dt * 6);
         if (room != null && (netTimer -= dt) <= 0) {
@@ -298,12 +368,12 @@ public final class Game {
         for (Actor a : actors) a.safe = Math.max(0, a.safe - dt);
         if (mode != Data.BR) {
             if (phase == BUY) {
-                if ((phaseTime -= dt) <= 0) { phase = PLAY; phaseTime = mode == Data.DUEL ? 60 : ROUND_TIME; }
+                if ((phaseTime -= dt) <= 0) { phase = PLAY; phaseTime = mode == Data.DUEL ? 60 : mode == Data.ZOMBIE ? 180 : ROUND_TIME; }
                 return;
             }
             if (phase == ROUND_OVER) {
                 if ((roundEndTimer -= dt) <= 0) {
-                    if (Math.max(score[0], score[1]) >= Data.winRounds(mode)) finish();
+                    if (Math.max(score[0], score[1]) >= Data.winRounds(mode) || (mode == Data.ZOMBIE && score[1] > 0)) finish();
                     else { round++; startRound(); }
                 }
                 return;
@@ -312,13 +382,15 @@ public final class Game {
         } else {
             zoneR = Math.max(6, world.size * 1.45f - Math.max(0, time - 30) * (world.size * 1.4f / 240));
             for (Actor a : actors)
-                if (a.alive && Math.hypot(a.x, a.z) > zoneR && !(a == self && on(Cheats.MISC, 0))) {
+                if (a.alive && a.kind == 0 && Math.hypot(a.x, a.z) > zoneR && !(a == self && on(Cheats.MISC, 0))) {
                     a.hp -= (3 + time / 40) * dt;
                     if (a.hp <= 0) kill(a, null, false);
                 }
         }
         admin();
-        for (Actor a : actors) if (a.alive && a.bot && !on(Cheats.MISC, 9)) think(a, dt);
+        if (mode == Data.BR) spawnDon();
+        for (Actor a : actors) a.skillCool -= dt;
+        for (Actor a : actors) if (a.alive && a.bot && !on(Cheats.MISC, 9)) { if (a.kind >= 2) zombie(a, dt); else think(a, dt); }
         if (mode != Data.BR) checkRound();
         else {
             int alive = 0, humans = 0;
@@ -335,7 +407,7 @@ public final class Game {
             for (Actor b : actors) {
                 if (!b.alive || b.team == a.team) continue;
                 double d = Math.hypot(b.x - a.x, b.z - a.z);
-                if (d < bd && world.sees(a, b)) { best = b; bd = d; }
+                if (d < bd && visible(a, b)) { best = b; bd = d; }
             }
             if (best != a.target) a.react = Math.max(.15f, .65f - tier * .08f) + rnd.nextFloat() * .25f;
             a.target = best;
@@ -458,6 +530,44 @@ public final class Game {
         if (lock != null && pitch > self.pitch) pitch = Math.min(pitch, Math.max(self.pitch, aimAt(lock)[2])); // tarikan berhenti di kepala
         self.pitch = Math.max(-1.45f, Math.min(1.45f, pitch));
     }
+    // ---------- skill ----------
+    public static final class Effect { public int actor, type; public float x, z, life; }
+    public final List<Effect> effects = new ArrayList<>();
+    private float dash;
+    private boolean visible(Actor a, Actor b) {
+        for (Effect e : effects) {
+            if (e.type != 1) continue;
+            float dx = b.x - a.x, dz = b.z - a.z, len = dx * dx + dz * dz + 1e-4f;
+            float t = Math.max(0, Math.min(1, ((e.x - a.x) * dx + (e.z - a.z) * dz) / len));
+            if (Math.hypot(a.x + dx * t - e.x, a.z + dz * t - e.z) < 3) return false;
+        }
+        return world.sees(a, b);
+    }
+    private void addEffect(Msg m) {
+        if (effects.size() >= 30) return;
+        Effect e = new Effect();
+        e.actor = m.i[0]; e.type = m.i[1]; e.x = m.f[0]; e.z = m.f[1]; e.life = e.type == 1 ? 8 : 3;
+        effects.add(e);
+    }
+    /** Hanya host: perisai dan asap. Jenis skill ditentukan baju, bukan pesan. */
+    private void castSkill(Actor a, float x, float z) {
+        int type = Data.skill(a.skinChar);
+        if (!a.alive || phase != PLAY || type == 0 || a.skillCool > 1 || Float.isNaN(x + z)) return;
+        a.skillCool = Data.SKILL_COOL;
+        if (type == 2) a.safe = 3;
+        Msg m = new Msg(Msg.SKILL_FX).i(a.id, type).f(x, z);
+        addEffect(m);
+        if (room != null) room.send(m);
+    }
+    public float skillWait;
+    public synchronized void useSkill() {
+        if (!self.alive || phase != PLAY || skillWait > 0) return;
+        skillWait = Data.SKILL_COOL;
+        if (Data.skill(self.skinChar) == 0) { dash = .25f; fx.sound(1, .5f); return; }
+        float x = self.x - (float) Math.sin(self.yaw) * 4, z = self.z - (float) Math.cos(self.yaw) * 4;
+        if (host) castSkill(self, x, z); else room.send(new Msg(Msg.SKILL).f(x, z));
+    }
+
     // ---------- dinding gloo ----------
     public static final class Wall { public World.Box box; public int skin; float life = 15; }
     public final List<Wall> walls = new ArrayList<>();
@@ -550,7 +660,7 @@ public final class Game {
         if (t[3] > Data.RANGE[self.gun()]) return -1;
         float side = Math.abs(t[0]), up = self.pitch < t[1] ? t[1] - self.pitch : self.pitch > t[2] ? self.pitch - t[2] : 0;
         float cone = (.09f + .9f / Math.max(4, t[3])) * (.5f + assist) * slack;
-        if (side > cone || up > cone * 1.6f || !world.sees(self, a)) return -1;
+        if (side > cone || up > cone * 1.6f || !visible(self, a)) return -1;
         return (float) Math.hypot(side, up);
     }
     /** Menempel ke dada musuh; geser ke atas untuk menarik bidikan ke kepala (berhenti di kepala). */
@@ -644,6 +754,7 @@ public final class Game {
         float mx = moveX, my = moveY, len = (float) Math.hypot(mx, my);
         if (len > 1) { mx /= len; my /= len; }
         float speed = (ads || heal > 0 || self.crouch ? 3 : 6) * (on(Cheats.MISC, 4) ? 2.2f : 1) * dt;
+        if ((dash -= dt) > 0) { speed = 26 * dt; if (len < .1f) { mx = 0; my = 1; } }
         if (phase == BUY) speed = 0;
         float sin = (float) Math.sin(self.yaw), cos = (float) Math.cos(self.yaw);
         if (jump && self.ground && phase != BUY) { if (self.crouch) self.crouch = false; else self.vy = on(Cheats.MISC, 5) ? 13 : 7.2f; }
@@ -708,6 +819,7 @@ public final class Game {
             for (int n = 0; n < Math.min(m.i[3], Data.PELLETS[g]); n++) damage(a, actors.get(m.i[0]), Data.DMG[g], m.i[2] == 1);
         } else if (m.type == Msg.PICK) takeLoot(a, m.i[0]);
         else if (m.type == Msg.HEAL) healActor(a);
+        else if (m.type == Msg.SKILL && m.f.length >= 2 && Math.hypot(m.f[0] - a.x, m.f[1] - a.z) < 8) castSkill(a, m.f[0], m.f[1]);
         else if (m.type == Msg.WALL && m.f.length >= 2 && Math.hypot(m.f[0] - a.x, m.f[1] - a.z) < 5) placeWall(a, m.f[0], m.f[1], m.i[0] == 1, m.i[1]);
         else if (m.type == Msg.BUY) buy(a, m.i[0]);
         else if (m.type == Msg.LEAVE) { drop(a); remote.remove(m.from); }
@@ -737,7 +849,9 @@ public final class Game {
                 time = m.f[0]; phaseTime = m.f[1]; zoneR = m.f[2];
                 for (Actor a : actors) {
                     int k = 6 + a.id * 5, j = 3 + a.id * 7;
-                    a.alive = (m.i[k] & 1) == 1; if (a != self) a.crouch = (m.i[k] & 2) != 0; a.kills = m.i[k + 2]; a.coins = m.i[k + 3]; a.meds = m.i[k + 4];
+                    boolean now = (m.i[k] & 1) == 1;
+                    if (a.kind == 1 && now && !a.alive) say("BOS DON MUNCUL!");
+                    a.alive = now; if (a != self) a.crouch = (m.i[k] & 2) != 0; a.kills = m.i[k + 2]; a.coins = m.i[k + 3]; a.meds = m.i[k + 4];
                     a.hp = m.f[j + 5]; a.armor = m.f[j + 6];
                     if (a != self) { a.x = m.f[j]; a.y = m.f[j + 1]; a.z = m.f[j + 2]; a.yaw = m.f[j + 3]; a.pitch = m.f[j + 4]; a.w[0] = m.i[k + 1]; a.cur = 0; }
                 }
@@ -745,12 +859,12 @@ public final class Game {
             case Msg.SHOT: if (m.i[0] != self.id) present(m); return;
             case Msg.ROUND:
                 round = m.i[0]; phase = BUY; phaseTime = BUY_TIME;
-                clearWalls();
+                clearWalls(); effects.clear(); skillWait = 0;
                 for (Actor a : actors) {
                     int k = 1 + a.id * 5;
                     a.gloo = 3;
                     a.give(0, m.i[k]); a.give(1, m.i[k + 1]); a.give(2, m.i[k + 2]); a.cur = m.i[k + 3]; a.coins = m.i[k + 4];
-                    a.x = m.f[a.id * 3]; a.z = m.f[a.id * 3 + 1]; a.yaw = m.f[a.id * 3 + 2]; a.y = 0; a.vy = 0; a.pitch = 0; a.crouch = false; a.alive = true; a.hp = 100;
+                    a.x = m.f[a.id * 3]; a.z = m.f[a.id * 3 + 1]; a.yaw = m.f[a.id * 3 + 2]; a.y = 0; a.vy = 0; a.pitch = 0; a.crouch = false; a.shape(round); a.alive = a.kind < 2; a.hp = a.maxHp;
                 }
                 reload = heal = cool = 0;
                 break;
@@ -759,6 +873,7 @@ public final class Game {
             case Msg.LOOT_ADD: loot.add(new Loot(m.i[0], m.i[1], m.f[0], m.f[1])); break;
             case Msg.LOOT_DEL: for (Iterator<Loot> it = loot.iterator(); it.hasNext(); ) if (it.next().id == m.i[0]) it.remove(); break;
             case Msg.WALL_ADD: addWall(m); break;
+            case Msg.SKILL_FX: addEffect(m); break;
             case Msg.END: result = m; phase = DONE; break;
             default: break;
         }
@@ -808,7 +923,7 @@ public final class Game {
                 Actor v = actors.get(m.i[0]), k = m.i[1] < 0 ? null : actors.get(m.i[1]);
                 feed.addFirst(k == null ? v.name + " gugur di luar zona" : k.name + (m.i[2] == 1 ? "  ◎  " : "  ›  ") + v.name);
                 if (feed.size() > 4) feed.removeLast();
-                if (k == self) { say("Kamu mengalahkan " + v.name); if (m.i[2] == 1) headshots++; }
+                if (k == self) { say("Kamu mengalahkan " + v.name); if (m.i[2] == 1) headshots++; if (v.kind == 1) donKilled = true; }
                 if (v == self) { fire = false; ads = false; say("Kamu gugur"); }
                 break;
             }

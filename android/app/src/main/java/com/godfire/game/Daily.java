@@ -24,7 +24,7 @@ final class Daily {
     /** Catat hasil pertandingan; mengembalikan misi yang baru selesai. */
     static List<String> record(SharedPreferences p, int mode, boolean win, int headshots) {
         refresh(p);
-        int[] add = {win && mode != Data.BR ? 1 : 0, headshots, mode == Data.BR ? 1 : 0};
+        int[] add = {win && (mode == Data.TDM || mode == Data.DUEL) ? 1 : 0, headshots, mode == Data.BR ? 1 : 0};
         List<String> done = new ArrayList<>();
         int gold = 0;
         SharedPreferences.Editor e = p.edit();

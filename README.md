@@ -10,6 +10,9 @@ Kalau HP bertanya, izinkan "Instal dari sumber tidak dikenal".
 - **1 VS 1**: duel cepat, menang 3 ronde.
 - **4 vs 4**: siapa duluan menang **4 ronde** (tanpa seri). Tanpa looting. Tiap awal ronde ada toko 10 detik. Koin pertandingan bertambah (800, 1800, 2600, lalu 3400 per ronde), plus 300 per kill dan 500 kalau menang ronde.
 - **1 VS 1**: cepat, menang 3 ronde.
+- **Zombie Mafia**: 4 pemain lawan 5 gelombang zombie dengan bos yang makin besar.
+- **Skill** mengikuti baju: Dash Api, Asap Emas, atau Shield.
+- **Bos DON** muncul di Battle Royale saat tersisa 10; kalahkan dia untuk skin Legenda.
 - **Battle Royale**: 16 pemain, looting senjata, zona mengecil.
 
 Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipakai untuk spin skin.

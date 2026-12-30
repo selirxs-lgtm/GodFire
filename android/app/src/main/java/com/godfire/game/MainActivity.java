@@ -223,9 +223,11 @@ public class MainActivity extends Activity {
 
         LinearLayout right = panel(f, Gravity.BOTTOM | Gravity.RIGHT);
         right.setGravity(Gravity.RIGHT);
-        modeCard(right, Data.DUEL, "1 VS 1", "Cepat, menang 3 ronde");
-        modeCard(right, Data.TDM, "4 VS 4", "Menang 4 ronde");
-        modeCard(right, Data.BR, "BATTLE ROYALE", "16 pemain, 1 juara");
+        LinearLayout top2 = row(right), bottom2 = row(right);
+        modeCard(top2, Data.TDM, "4 VS 4", "Menang 4 ronde");
+        modeCard(top2, Data.BR, "BATTLE ROYALE", "Ada bos DON");
+        modeCard(bottom2, Data.DUEL, "1 VS 1", "Cepat");
+        modeCard(bottom2, Data.ZOMBIE, "ZOMBIE", "4 pemain vs zombie");
         Button go = button(right, "MAIN GLOBAL", true, () -> { custom = false; playOnline(); });
         go.setTextSize(22);
         go.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
@@ -250,13 +252,13 @@ public class MainActivity extends Activity {
         boolean on = mode == m;
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(10), dp(3), dp(10), dp(3));
+        card.setPadding(dp(2), dp(2), dp(2), dp(2));
         card.setBackground(shape(on ? 0xdd6a3a05 : 0xbb11131b, on ? 0xffffb000 : 0xff3b425a, dp(10)));
-        text(card, name, 14, on ? 0xffffd54a : Color.WHITE);
+        text(card, name, 12, on ? 0xffffd54a : Color.WHITE);
         text(card, about, 10, 0xffc8cede);
         card.setOnClickListener(v -> { mode = m; home(); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(210), -2);
-        lp.setMargins(dp(4), dp(2), dp(4), dp(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(120), -2);
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
         parent.addView(card, lp);
     }
 
@@ -268,6 +270,7 @@ public class MainActivity extends Activity {
         button(modes, "1 VS 1", mode == Data.DUEL, () -> { mode = Data.DUEL; customScreen(); });
         button(modes, "4 VS 4", mode == Data.TDM, () -> { mode = Data.TDM; customScreen(); });
         button(modes, "BATTLE ROYALE", mode == Data.BR, () -> { mode = Data.BR; customScreen(); });
+        button(modes, "ZOMBIE", mode == Data.ZOMBIE, () -> { mode = Data.ZOMBIE; customScreen(); });
         EditText box = field(c, code, "Kode room", 8);
         CheckBox bots = new CheckBox(this);
         bots.setText("Isi slot kosong dengan bot"); bots.setTextColor(Color.WHITE); bots.setChecked(fillBots);
@@ -543,7 +546,7 @@ public class MainActivity extends Activity {
                 Msg hello = new Msg(Msg.HELLO).s(info[0]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]));
                 Room room1 = Room.find(wanted, roomCode, hello, !make, !join);
                 int got = wanted;
-                for (int other = 0; room1 == null && other < 3; other++) { // mungkin modenya beda
+                for (int other = 0; room1 == null && other < 4; other++) { // mungkin modenya beda
                     if (other == wanted) continue;
                     got = other;
                     room1 = Room.find(got, roomCode, hello, true, false);
@@ -578,7 +581,7 @@ public class MainActivity extends Activity {
         begin[0] = () -> {
             if (my != session || started[0]) return;
             boolean bots = !custom || fillBots;
-            if (!bots && humans.size() < 2) { Toast.makeText(this, "Tanpa bot butuh minimal 2 pemain", Toast.LENGTH_SHORT).show(); return; }
+            if (!bots && humans.size() < 2 && mode != Data.ZOMBIE) { Toast.makeText(this, "Tanpa bot butuh minimal 2 pemain", Toast.LENGTH_SHORT).show(); return; }
             started[0] = true;
             Game g = new Game(mode, random.nextInt(), humans, tier(), bots && mode == Data.TDM && sameTeam, room, bots);
             for (int i = 1; i < humans.size(); i++) {
@@ -658,11 +661,10 @@ public class MainActivity extends Activity {
         gl.setEGLContextClientVersion(2);
         gl.setRenderer(renderer);
         int cross = equipped(Data.CROSS);
-        boolean allowed = g.host && (g.room == null || custom);
-        if (allowed) g.cheats = cheats;
+        g.cheats = cheats;
         final View[] menu = {null};
         GameLayer frame = new GameLayer(this);
-        frame.fourFingers = () -> adminTap(frame, menu, allowed);
+        frame.fourFingers = () -> adminTap(frame, menu, g.host);
         frame.addView(gl);
         Hud hud = new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit, prefs);
         hud.tutorial = prefs.getInt("games", 0) == 0;
@@ -684,9 +686,9 @@ public class MainActivity extends Activity {
         }).start();
     }
     /** Ketuk 4 jari: buka atau sembunyikan menu admin. */
-    private void adminTap(FrameLayout frame, View[] menu, boolean allowed) {
+    private void adminTap(FrameLayout frame, View[] menu, boolean hosting) {
         if (menu[0] != null) { frame.removeView(menu[0]); menu[0] = null; immersive(); return; }
-        if (adminUnlocked) { adminMenu(frame, menu, allowed); return; }
+        if (adminUnlocked) { adminMenu(frame, menu, hosting); return; }
         EditText pass = new EditText(this);
         pass.setSingleLine();
         pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -695,12 +697,12 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Password").setView(pass)
                 .setPositiveButton("OK", (d, w) -> {
                     if (my != session) return;
-                    if (pass.getText().toString().replace(" ", "").equalsIgnoreCase("admin123")) { adminUnlocked = true; adminMenu(frame, menu, allowed); }
+                    if (pass.getText().toString().replace(" ", "").equalsIgnoreCase("admin123")) { adminUnlocked = true; adminMenu(frame, menu, hosting); }
                     else Toast.makeText(this, "Salah", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Batal", null).setOnDismissListener(d -> immersive()).show();
     }
-    private void adminMenu(FrameLayout frame, View[] menu, boolean allowed) {
+    private void adminMenu(FrameLayout frame, View[] menu, boolean hosting) {
         if (menu[0] != null) frame.removeView(menu[0]);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -709,12 +711,12 @@ public class MainActivity extends Activity {
         box.setBackground(shape(0xee11131b, 0xffffb000, dp(12)));
         box.setClickable(true);
         text(box, "ADMIN  ·  4 jari untuk sembunyikan", 13, 0xffffb000);
-        if (!allowed) text(box, "Hanya aktif saat Lawan Bot atau jadi pembuat Custom Room.", 14, Color.WHITE);
-        else {
+        if (!hosting) text(box, "Kamu bukan host: Kebal, Damage 5x, Darah, Armor, Koin, dan Bekukan Bot tidak jalan.", 10, 0xffffb0a0);
+        {
             LinearLayout tabs = row(box);
             for (int t = 0; t < 3; t++) {
                 final int tab = t;
-                Button b = button(tabs, Cheats.TABS[t], adminTab == t, () -> { adminTab = tab; adminMenu(frame, menu, true); });
+                Button b = button(tabs, Cheats.TABS[t], adminTab == t, () -> { adminTab = tab; adminMenu(frame, menu, hosting); });
                 b.getLayoutParams().height = dp(34);
             }
             LinearLayout line = null;
@@ -724,7 +726,7 @@ public class MainActivity extends Activity {
                 boolean on = cheats.get(adminTab, i);
                 Button b = button(line, (on ? "\u25cf " : "\u25cb ") + Cheats.NAMES[adminTab][i], false, () -> {
                     cheats.toggle(adminTab, item);
-                    adminMenu(frame, menu, true);
+                    adminMenu(frame, menu, hosting);
                 });
                 b.setTextSize(12);
                 b.setBackground(shape(on ? 0xff1d6b32 : 0xff232838, on ? 0xff4cd964 : 0xff3b425a, dp(8)));
@@ -760,7 +762,7 @@ public class MainActivity extends Activity {
         Msg r = g.result;
         int me = g.self.id, n = g.actors.size();
         int winner = r.i[0], kills = r.i[3 + me * 3], deaths = r.i[4 + me * 3], place = r.i[5 + me * 3];
-        boolean tdm = g.mode != Data.BR, duel = g.mode == Data.DUEL;
+        boolean tdm = g.mode != Data.BR, duel = g.mode == Data.DUEL, horde = g.mode == Data.ZOMBIE;
         boolean win = tdm ? winner == g.self.team : place == 1;
         boolean draw = tdm && winner < 0;
         int gold = 0, rp;
@@ -768,14 +770,29 @@ public class MainActivity extends Activity {
         else if (draw) rp = 0;
         else if (!tdm && place > 0 && place <= 4) rp = 10 + Math.min(10, kills * 2);
         else rp = (duel ? -8 : -15) + Math.min(10, kills);
+        if (horde) { gold = r.i[1] * 30 + Math.min(100, kills * 2); rp = 0; } // lawan zombie tidak mengubah rank
+        String trophy = null;
+        if (g.donKilled) { // hadiah skin Legenda dari DON
+            Set<String> have = owned();
+            List<Integer> pool = new ArrayList<>();
+            for (int i = 0; i < Data.SKINS.length; i++) if (Data.SKINS[i].rarity == 3 && !have.contains(String.valueOf(i))) pool.add(i);
+            if (pool.isEmpty()) gold += 200;
+            else {
+                int won = pool.get(random.nextInt(pool.size()));
+                have.add(String.valueOf(won)); have.remove("");
+                prefs.edit().putString("owned", String.join(",", have)).apply();
+                trophy = Data.SKINS[won].name;
+            }
+        }
         int before = prefs.getInt("rp", 0), after = Math.max(0, before + rp);
         prefs.edit().putInt("rp", after).putInt("gold", prefs.getInt("gold", 0) + gold)
                 .putInt("games", prefs.getInt("games", 0) + 1).putInt("wins", prefs.getInt("wins", 0) + (win ? 1 : 0)).apply();
         List<String> missions = Daily.record(prefs, g.mode, win, g.headshots);
         LinearLayout c = screen();
         for (String done : missions) text(c, "Misi selesai: " + done, 14, 0xff7dffa0);
-        text(c, win ? "KAMU MENANG!" : draw ? "SERI" : !tdm && place > 0 ? "Peringkat #" + place : "KALAH", 28, 0xffffb000);
-        if (tdm) text(c, "Skor ronde " + r.i[1 + g.self.team] + " - " + r.i[2 - g.self.team], 16, Color.WHITE);
+        if (g.donKilled) text(c, trophy == null ? "DON kalah: +200 gold" : "DON kalah: dapat " + trophy + "!", 16, 0xffffb000);
+        text(c, horde ? (win ? "SEMUA GELOMBANG SELESAI!" : "BERTAHAN " + r.i[1] + " GELOMBANG") : win ? "KAMU MENANG!" : draw ? "SERI" : !tdm && place > 0 ? "Peringkat #" + place : "KALAH", 28, 0xffffb000);
+        if (tdm && !horde) text(c, "Skor ronde " + r.i[1 + g.self.team] + " - " + r.i[2 - g.self.team], 16, Color.WHITE);
         text(c, "Kill " + kills + " · Mati " + deaths, 15, Color.WHITE);
         text(c, "+" + gold + " gold · " + (after - before >= 0 ? "+" : "") + (after - before) + " RP · " + Data.rankLabel(after), 15, 0xffffd54a);
         if (!Data.rankName(after).equals(Data.rankName(before)) && after > before) {
