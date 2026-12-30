@@ -12,6 +12,7 @@ import android.opengl.Matrix;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import javax.microedition.khronos.egl.EGLConfig;
@@ -97,6 +98,10 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         float[] cube = new float[36 * 9];
         writeBox(cube, 0, -.5f, -.5f, -.5f, .5f, .5f, .5f, 0xffffffff);
         cubeVbo = vbo(cube);
+        Body.Mesh soft = new Body.Mesh();
+        Body.box(soft, 0xffffff, 0, 0, 0, .5f, .5f, .5f);
+        round = upload(soft);
+        bodies.clear();
 
         World w = game.world;
         int tiles = (int) (w.size / 4);
@@ -190,8 +195,10 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         GLES20.glUniform3f(uScale, w * 2.2f, h * 2.2f, d * 2.2f);
         GLES20.glVertexAttrib3f(aColor, (c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f);
         matrices(model);
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, roundCount);
     }
+    private int roundCount = 36;
+    private int[] round;
     /** Tas P3K: badan merah, tutup, pegangan, pengunci, dan lambang putih di depan-belakang-atas. */
     private void medkit(float[] m) {
         box(m, .72f, .42f, .34f, 0xffd32f2f, 0, 0, 0);
@@ -226,18 +233,48 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         if (cls == Data.SNIPER) box(m, .08f, .08f, .35f, 0xff111111, 0, .12f, -len * .45f);
     }
 
-    private void zombie(float[] m, boolean boss, float swing) {
-        int skin = boss ? 0xff5f8f3a : 0xff7fae5a, cloth = boss ? 0xff4a1020 : 0xff4b4438;
-        box(m, .28f, .75f, .3f, 0xff2f2a24, -.17f, .37f, swing);
-        box(m, .28f, .75f, .3f, 0xff2f2a24, .17f, .37f, -swing);
-        box(m, .72f, .7f, .4f, cloth, 0, 1.1f, 0);
-        box(m, .18f, .18f, .75f, skin, -.44f, 1.3f, -.35f); // tangan terjulur
-        box(m, .18f, .18f, .75f, skin, .44f, 1.3f, -.35f);
-        box(m, .46f, .44f, .46f, skin, 0, 1.68f, 0);
-        box(m, .1f, .08f, .02f, 0xffff2020, -.1f, 1.73f, -.24f);
-        box(m, .1f, .08f, .02f, 0xffff2020, .1f, 1.73f, -.24f);
-        box(m, .24f, .07f, .02f, 0xff2a0a0a, 0, 1.55f, -.24f);
-        if (boss) { box(m, .56f, .1f, .56f, 0xff111111, 0, 1.93f, 0); box(m, .34f, .2f, .34f, 0xff111111, 0, 2.07f, 0); }
+    /** Model karakter yang sudah dikirim ke GPU: {vbo, jumlah titik} untuk badan, kain, kaki kiri, kaki kanan. */
+    private final Map<String, int[][]> bodies = new HashMap<>();
+    private int[][] body(Actor a, boolean mate) {
+        String key = a.kind + ":" + a.skinChar + ":" + mate + ":" + a.crouch;
+        int[][] have = bodies.get(key);
+        if (have != null) return have;
+        Body.Style style = new Body.Style();
+        int[] look = Data.outfit(a.skinChar);
+        style.pants = look[0]; style.hat = look[1]; style.accent = look[2];
+        style.team = mate ? 0x2f6fed : 0xd63a3a;
+        style.shirt = skinned(a.skinChar) ? 0xffffff : style.team;
+        style.zombie = a.kind >= 2 ? a.kind - 1 : 0;
+        style.crouch = a.crouch && a.kind < 2;
+        Body.Model model3 = Body.build(style);
+        have = new int[][]{upload(model3.upper), upload(model3.cloth), upload(model3.legL), upload(model3.legR)};
+        bodies.put(key, have);
+        return have;
+    }
+    private int[] upload(Body.Mesh mesh) { return new int[]{vbo(Arrays.copyOf(mesh.v, mesh.size)), mesh.count()}; }
+    private void part(int[] mesh, float[] at, boolean colored) {
+        bind(mesh[0], colored);
+        matrices(at);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh[1]);
+    }
+    private final float[] leg = new float[16];
+    /** m = posisi kaki karakter; swing = ayunan langkah dalam derajat. */
+    private void character(float[] m, Actor a, int[][] mesh, float swing, boolean colored) {
+        GLES20.glUniform3f(uScale, 2.2f, 2.2f, 2.2f);
+        for (int side = 0; side < 2; side++) {
+            System.arraycopy(m, 0, leg, 0, 16);
+            Matrix.translateM(leg, 0, 0, Body.HIP, 0);
+            Matrix.rotateM(leg, 0, side == 0 ? swing : -swing, 1, 0, 0);
+            Matrix.translateM(leg, 0, 0, -Body.HIP, 0);
+            part(mesh[2 + side], leg, colored);
+        }
+        System.arraycopy(m, 0, leg, 0, 16);
+        if (a.crouch && a.kind < 2) Matrix.translateM(leg, 0, 0, -.42f, 0);
+        part(mesh[0], leg, colored);
+        boolean cloth = colored && a.kind < 2 && skinned(a.skinChar);
+        if (cloth) use(texture("pat_" + a.skinChar));
+        part(mesh[1], leg, colored);
+        if (cloth) use(white);
     }
     private void pet(float[] m, Actor a, float[] s) {
         // punya sendiri digambar di depan supaya terlihat; punya orang lain di samping belakang
@@ -247,7 +284,12 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         Matrix.setIdentityM(m, 0);
         Matrix.translateM(m, 0, s[0] - sin * ahead + cos * side, s[1] + fly, s[2] - cos * ahead - sin * side);
         Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);
-        for (float[] b : Pets.boxes(a.skinPet)) box(m, b[3], b[4], b[5], Pets.color(b), b[0], b[1], b[2]);
+        // bagian pet memakai bentuk tumpul supaya tidak kotak-kotak
+        bind(round[0], false);
+        roundCount = round[1];
+        for (float[] b : Pets.boxes(a.skinPet)) box(m, b[3] * 1.1f, b[4] * 1.1f, b[5] * 1.1f, Pets.color(b), b[0], b[1], b[2]);
+        roundCount = 36;
+        bind(cubeVbo, false);
     }
     private void sprays() {
         if (game.sprays.isEmpty()) return;
@@ -409,51 +451,22 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             } else if (a.skinPet >= 0 && a.alive) pet(m, a, s);
             if (past == null && (!a.alive || a == self || a == eye)) continue; // kamera ada di kepala eye
             boolean mate = game.mode != Data.BR && a.team == self.team;
-            int shirt = skinned(a.skinChar) ? 0xffffffff : mate ? 0xff2f6fed : 0xffd63a3a;
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(facing), 0, 1, 0);
             Matrix.scaleM(m, 0, a.scale, a.scale, a.scale);
-            if (a.kind >= 2) { zombie(m, a.kind == 3, (float) Math.sin(s[3]) * .22f); continue; }
-            float swing = (float) Math.sin(s[3]) * .25f;
-            if (game.cheats.get(Cheats.VIS, 7) && a.team != self.team) { // terlihat menembus tembok
+            int[][] mesh = body(a, mate);
+            float swing = a.crouch ? 0 : (float) Math.sin(s[3]) * 32;
+            if (a.kind < 2 && game.cheats.get(Cheats.VIS, 7) && a.team != self.team) { // terlihat menembus tembok
                 GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-                float tall = a.crouch ? .65f : 1;
-                box(m, .5f, .8f * tall, .3f, 0xff00ff66, 0, .4f * tall, 0);
-                box(m, .72f, .7f * tall, .4f, 0xff00ff66, 0, 1.15f * tall, 0);
-                box(m, .44f, .4f * tall, .44f, 0xff00ff66, 0, 1.7f * tall, 0);
+                GLES20.glVertexAttrib3f(aColor, 0, 1, .4f);
+                character(m, a, mesh, swing, false);
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             }
-            int[] look = Data.outfit(a.skinChar);
-            int team = mate ? 0xff2f6fed : 0xffd63a3a, pants = 0xff000000 | look[0], accent = 0xff000000 | look[2];
-            float drop = a.crouch ? .42f : 0;
-            if (a.crouch) {
-                box(m, .28f, .36f, .3f, pants, -.17f, .18f, .12f);
-                box(m, .28f, .36f, .3f, pants, .17f, .18f, -.18f);
-                box(m, .62f, .2f, .5f, pants, 0, .4f, -.04f);
-            } else {
-                box(m, .28f, .75f, .3f, pants, -.17f, .37f, swing);
-                box(m, .28f, .75f, .3f, pants, .17f, .37f, -swing);
-            }
-            Matrix.translateM(m, 0, 0, -drop, 0);
-            if (skinned(a.skinChar)) use(texture("pat_" + a.skinChar));
-            box(m, .72f, .7f, .4f, shirt, 0, 1.1f, 0);
-            box(m, .2f, .2f, .55f, shirt, .44f, 1.2f, -.2f);
-            box(m, .2f, .6f, .22f, shirt, -.46f, 1.12f, 0);
-            use(white);
-            box(m, .76f, .09f, .44f, accent, 0, .8f, 0); // sabuk
-            box(m, .44f, .44f, .44f, 0xffe0ac7e, 0, 1.68f, 0);
-            box(m, .08f, .07f, .02f, 0xff16181e, -.1f, 1.72f, -.23f);
-            box(m, .08f, .07f, .02f, 0xff16181e, .1f, 1.72f, -.23f);
-            switch (look[1]) {
-                case 1: box(m, .52f, .2f, .52f, accent, 0, 1.94f, 0); box(m, .06f, .26f, .46f, accent, -.26f, 1.74f, .03f); box(m, .06f, .26f, .46f, accent, .26f, 1.74f, .03f); break;
-                case 2: box(m, .48f, .1f, .48f, accent, 0, 1.87f, 0); box(m, .44f, .06f, .44f, 0xff2a1a10, 0, 1.93f, 0); break;
-                case 3: box(m, .52f, .12f, .52f, pants, 0, 1.93f, 0); box(m, .5f, .46f, .1f, pants, 0, 1.7f, .24f); box(m, .46f, .16f, .04f, accent, 0, 1.57f, -.23f); break;
-                case 4: box(m, .66f, .05f, .66f, pants, 0, 1.91f, 0); box(m, .42f, .22f, .42f, pants, 0, 2.04f, 0); box(m, .44f, .06f, .44f, accent, 0, 1.96f, 0); break;
-                default: box(m, .48f, .14f, .48f, accent, 0, 1.93f, 0); box(m, .4f, .05f, .18f, accent, 0, 1.89f, -.3f);
-            }
-            box(m, .3f, .12f, .02f, team, 0, 1.3f, .21f); // tanda tim
-            box(m, .12f, .14f, .3f, team, -.46f, 1.34f, 0);
+            character(m, a, mesh, swing, true);
+            bind(cubeVbo, false);
+            if (a.kind >= 2) continue;
+            if (a.crouch) Matrix.translateM(m, 0, 0, -.42f, 0);
             Matrix.translateM(m, 0, .34f, 1.2f, -.4f);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.pitch), 1, 0, 0);
             gun(m, a.gun(), a.skinGun);
