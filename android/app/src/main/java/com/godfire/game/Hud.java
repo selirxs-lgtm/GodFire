@@ -293,10 +293,10 @@ final class Hud extends View {
             button(c, "quit", "✕", false, 0x77141822, 8);
             Game.Killcam cam = game.killcam;
             if (cam != null) {
-                Actor k = game.actors.get(cam.killer);
+                Actor shooter = game.actors.get(cam.killer);
                 fill(c, new RectF(0, H - 86 * u, W, H), 0x99000000, 0);
                 text(c, "KILLCAM", cx, H - 62 * u, 20, 0xffff6b6b, Paint.Align.CENTER);
-                text(c, "Ditembak " + k.name + " dari " + (int) Math.hypot(k.x - s.x, k.z - s.z) + " m  ·  ketuk untuk lewati", cx, H - 38 * u, 13, Color.WHITE, Paint.Align.CENTER);
+                text(c, "Ditembak " + shooter.name + " dari " + (int) Math.hypot(shooter.x - s.x, shooter.z - s.z) + " m  ·  ketuk untuk lewati", cx, H - 38 * u, 13, Color.WHITE, Paint.Align.CENTER);
                 return;
             }
             text(c, "KAMU GUGUR", cx, H - 62 * u, 20, 0xffff6b6b, Paint.Align.CENTER);
