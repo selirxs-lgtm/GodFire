@@ -34,7 +34,7 @@ final class AvatarView extends View {
         if (skin < 0) return;
         if (alone) { body = null; gun = null; }
         pet.size = 0;
-        float k = alone ? 2.4f : 1.2f, side = alone ? 0 : -1.05f;
+        float k = alone ? 2.4f : .75f, side = alone ? 0 : -.85f;
         for (float[] b : Pets.boxes(skin))
             Body.box(pet, Pets.color(b), side + b[0] * k, b[1] * k + (alone ? .4f : Pets.flies(skin) ? 1.2f : 0), b[2] * k - (alone ? 0 : .3f),
                     b[3] * k * .55f, b[4] * k * .55f, b[5] * k * .55f);

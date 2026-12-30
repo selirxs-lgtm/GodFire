@@ -18,6 +18,7 @@ Kalau HP bertanya, izinkan "Instal dari sumber tidak dikenal".
 Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipakai untuk spin skin.
 
 ## Cara main
+- **Karakter** memakai model membulat buatan sendiri (wajah, rambut/topi, rompi, ransel, sepatu bot) dengan baju sesuai skin.
 - **CHAT** di dalam match: pesan cepat ke tim dan penanda lokasi; bot satu tim ikut menuju penanda.
 - **Grafis** Rendah/Sedang/Tinggi di Pengaturan; riwayat 20 pertandingan ada di Profil.
 - **Lobby**: profil, rank, koleksi di kiri; pilih mode di kanan, lalu tekan tombol oranye.
