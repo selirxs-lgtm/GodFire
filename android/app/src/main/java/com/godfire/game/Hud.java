@@ -382,11 +382,11 @@ final class Hud extends View {
                 text(c, owned ? "DIMILIKI" : String.valueOf(Data.PRICE[item]), r.centerX(), r.top + 58 * u, 11, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
             }
         } else if (game.phase == Game.ROUND_OVER) {
+            text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
+        }
         if (chatOpen) for (int n = 0; n < Game.CHATS.length; n++) {
             fill(c, chatRect(n), 0xee1b2233, 8);
             text(c, Game.CHATS[n], chatRect(n).centerX(), chatRect(n).centerY() + 4 * u, 12, Color.WHITE, Paint.Align.CENTER);
-        }
-            text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
         }
     }
 }
