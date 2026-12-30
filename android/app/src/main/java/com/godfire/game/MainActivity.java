@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     private boolean custom, fillBots = true, joining, adminUnlocked;
     private final Cheats cheats = new Cheats();
     private int adminTab, rules;
+    private boolean trainingPick;
     private android.speech.tts.TextToSpeech voice;
     private Game game;
     private Room room;
@@ -75,6 +76,7 @@ public class MainActivity extends Activity {
         String demo = getIntent().getStringExtra("demo"); // dipakai tes otomatis
         if ("tdm".equals(demo) || "br".equals(demo)) { mode = demo.equals("br") ? Data.BR : Data.TDM; playBots(); }
         else if ("spin".equals(demo)) spinScreen();
+        else if ("latihan".equals(demo)) playTraining();
         else if ("online".equals(demo)) playOnline();
         else if ("hud".equals(demo)) hudScreen();
         else if ("set".equals(demo)) settingsScreen();
@@ -181,94 +183,156 @@ public class MainActivity extends Activity {
         int rp = prefs.getInt("rp", 0), tier = Data.rankIndex(rp);
 
         AvatarView avatar = new AvatarView(this, equipped(Data.GUN), equipped(Data.CHAR), false);
-        FrameLayout.LayoutParams mid = new FrameLayout.LayoutParams(dp(330), -1, Gravity.CENTER);
-        mid.setMargins(0, dp(52), 0, dp(14));
+        FrameLayout.LayoutParams mid = new FrameLayout.LayoutParams(dp(300), -1, Gravity.CENTER);
+        mid.setMargins(0, dp(48), 0, dp(10));
         avatar.pet(equipped(Data.PET), false);
         f.addView(avatar, mid);
 
-        // kartu profil
+        // header: profil, logo, gold
         LinearLayout profile = panel(f, Gravity.TOP | Gravity.LEFT);
-        profile.setBackground(shape(0xbb11131b, 0xffffb000, dp(12)));
-        profile.setPadding(dp(12), dp(6), dp(12), dp(8));
-        LinearLayout who = row(profile);
+        profile.setOrientation(LinearLayout.HORIZONTAL);
+        profile.setGravity(Gravity.CENTER_VERTICAL);
+        profile.setBackground(shape(0xcc0e1424, 0xffffb000, dp(12)));
+        profile.setPadding(dp(10), dp(4), dp(12), dp(4));
         View badge = new View(this);
         badge.setBackground(new Badge(rp));
-        who.addView(badge, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        text(who, displayName() + "  ✎", 16, Color.WHITE);
-        text(profile, Data.rankLabel(rp), 13, 0xffff8a3d);
+        profile.addView(badge, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout who = new LinearLayout(this);
+        who.setOrientation(LinearLayout.VERTICAL);
+        profile.addView(who);
+        text(who, displayName(), 14, Color.WHITE);
+        text(who, Data.rankLabel(rp), 11, 0xffffd54a);
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         bar.setProgress(rp % 100);
         bar.getProgressDrawable().setTint(0xffff8a3d);
-        profile.addView(bar, new LinearLayout.LayoutParams(dp(160), dp(8)));
-        profile.setOnClickListener(v -> ask("Nama pemain", prefs.getString("name", ""), 14, n -> {
-            if (!n.isEmpty()) prefs.edit().putString("name", n).apply();
-            home();
-        }));
+        who.addView(bar, new LinearLayout.LayoutParams(dp(130), dp(6)));
+        profile.setOnClickListener(v -> profileScreen());
 
         LinearLayout wallet = panel(f, Gravity.TOP | Gravity.RIGHT);
-        wallet.setBackground(shape(0xbb11131b, 0xffffd54a, dp(12)));
-        wallet.setPadding(dp(12), dp(6), dp(12), dp(6));
-        text(wallet, "Gold  " + prefs.getInt("gold", 0), 17, 0xffffd54a);
-        text(wallet, "Menang " + prefs.getInt("wins", 0) + " / " + prefs.getInt("games", 0), 11, Color.WHITE);
+        wallet.setBackground(shape(0xcc0e1424, 0xffffd54a, dp(12)));
+        wallet.setPadding(dp(14), dp(6), dp(14), dp(6));
+        text(wallet, "Gold  " + prefs.getInt("gold", 0), 16, 0xffffd54a);
 
         LinearLayout title = panel(f, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        TextView logo = text(title, "GODFIRE", 30, 0xffffc107);
+        TextView logo = text(title, "GODFIRE", 28, 0xffffc107);
         logo.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
         logo.setShadowLayer(12, 0, 4, 0xff7a1d00);
 
-        LinearLayout left = panel(f, Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        button(left, "MISI HARIAN", false, this::missionScreen).setMinimumWidth(dp(140));
-        button(left, "SPIN & SKIN", false, this::spinScreen).setMinimumWidth(dp(140));
-        button(left, "PENGATURAN", false, this::settingsScreen).setMinimumWidth(dp(140));
-        button(left, "CUSTOM ROOM", false, this::customScreen).setMinimumWidth(dp(140));
+        // navigasi kiri, dua kolom
+        LinearLayout nav = panel(f, Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        LinearLayout n1 = row(nav), n2 = row(nav), n3 = row(nav), n4 = row(nav);
+        navButton(n1, "PROFIL", this::profileScreen);
+        navButton(n1, "RANK", this::rankScreen);
+        navButton(n2, "KARAKTER", () -> { spinTab = 1; spinScreen(); });
+        navButton(n2, "SENJATA", () -> { spinTab = 0; spinScreen(); });
+        navButton(n3, "GLOO", () -> { spinTab = 2; spinScreen(); });
+        navButton(n3, "PET", () -> { spinTab = 3; spinScreen(); });
+        navButton(n4, "CUSTOM", this::customScreen);
+        navButton(n4, "SETTING", this::settingsScreen);
 
-        for (int i = 0; i < left.getChildCount(); i++) { // rapat supaya tidak menimpa kartu profil
-            LinearLayout.LayoutParams small = (LinearLayout.LayoutParams) left.getChildAt(i).getLayoutParams();
-            small.height = dp(40); small.setMargins(dp(4), dp(2), dp(4), dp(2));
-        }
+        // kartu mode kanan
+        LinearLayout modes = panel(f, Gravity.TOP | Gravity.RIGHT);
+        ((FrameLayout.LayoutParams) modes.getLayoutParams()).topMargin = dp(54);
+        modeCard(modes, Data.BR, false, "BATTLE ROYALE", "16 pemain · bos DON");
+        modeCard(modes, Data.TDM, false, "4 VS 4", "menang 4 ronde");
+        modeCard(modes, Data.DUEL, false, "1 VS 1", "menang 3 ronde");
+        modeCard(modes, Data.ZOMBIE, false, "ZOMBIE", "4 pemain · 5 gelombang");
+        modeCard(modes, Data.TDM, true, "LATIHAN", "target bergerak");
 
-        LinearLayout right = panel(f, Gravity.BOTTOM | Gravity.RIGHT);
-        right.setGravity(Gravity.RIGHT);
-        LinearLayout top2 = row(right), bottom2 = row(right);
-        modeCard(top2, Data.TDM, "4 VS 4", "Menang 4 ronde");
-        modeCard(top2, Data.BR, "BATTLE ROYALE", "Ada bos DON");
-        modeCard(bottom2, Data.DUEL, "1 VS 1", "Cepat");
-        modeCard(bottom2, Data.ZOMBIE, "ZOMBIE", "4 pemain vs zombie");
-        Button go = button(right, "MAIN GLOBAL", true, () -> { custom = false; playOnline(); });
-        go.setTextSize(22);
+        LinearLayout play = panel(f, Gravity.BOTTOM | Gravity.RIGHT);
+        play.setGravity(Gravity.RIGHT);
+        LinearLayout buttons = row(play);
+        if (!trainingPick) button(buttons, "LAWAN BOT", false, this::playBots).getLayoutParams().height = dp(54);
+        Button go = button(buttons, trainingPick ? "MASUK LATIHAN" : "MAIN ONLINE", true, () -> {
+            if (trainingPick) playTraining(); else { custom = false; playOnline(); }
+        });
+        go.setTextSize(21);
         go.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
-        go.getLayoutParams().width = dp(210);
-        go.getLayoutParams().height = dp(52);
+        go.getLayoutParams().width = dp(196);
+        go.getLayoutParams().height = dp(54);
         android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(go,
-                android.animation.PropertyValuesHolder.ofFloat("scaleX", 1, 1.07f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1, 1.07f));
+                android.animation.PropertyValuesHolder.ofFloat("scaleX", 1, 1.04f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1, 1.04f));
         pulse.setDuration(650); pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE); pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
         pulse.start();
-        button(right, "LAWAN BOT", false, this::playBots).getLayoutParams().width = dp(210);
 
+        // bawah kiri: hadiah harian, misi, level bot
         LinearLayout info = panel(f, Gravity.BOTTOM | Gravity.LEFT);
-        text(info, "Ketuk karakter = emote", 10, 0xffc8cede);
+        int done = 0;
+        for (int i = 0; i < Daily.GOAL.length; i++) if (prefs.getInt("m" + i, 0) >= Daily.GOAL[i]) done++;
+        navButton(info, "HADIAH HARI KE-" + prefs.getInt("streak", 1) + "  ·  MISI " + done + "/" + Daily.GOAL.length, this::missionScreen).getLayoutParams().width = dp(216);
         int chosen = prefs.getInt("bot", -1);
-        button(info, "Level bot: " + (chosen < 0 ? "Otomatis (" + botName(tier()) + ")" : botName(chosen)) + "  ▸", false, () -> {
+        navButton(info, "Level bot: " + (chosen < 0 ? "Otomatis" : botName(chosen)) + "  ▸", () -> {
             prefs.edit().putInt("bot", chosen >= 6 ? -1 : chosen + 1).apply();
             home();
-        });
+        }).getLayoutParams().width = dp(216);
+
+        // transisi halus saat lobby dibuka
+        for (View v : new View[]{nav, info}) { v.setTranslationX(-dp(60)); v.setAlpha(0); v.animate().translationX(0).alpha(1).setDuration(260); }
+        for (View v : new View[]{modes, play}) { v.setTranslationX(dp(60)); v.setAlpha(0); v.animate().translationX(0).alpha(1).setDuration(260); }
+    }
+    private Button navButton(ViewGroup parent, String label, Runnable action) {
+        Button b = button(parent, label, false, action);
+        b.setTextSize(12);
+        b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setPadding(dp(4), 0, dp(4), 0);
+        b.setBackground(shape(0xcc0e1424, 0xff3b425a, dp(10)));
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+        lp.width = dp(104); lp.height = dp(38); lp.setMargins(dp(3), dp(2), dp(3), dp(2));
+        return b;
     }
     private static String botName(int t) { return t == 0 ? "Pemula" : Data.RANKS[t]; }
-    private void modeCard(ViewGroup parent, int m, String name, String about) {
-        boolean on = mode == m;
+    private void modeCard(ViewGroup parent, int m, boolean practice, String name, String about) {
+        boolean on = trainingPick == practice && (practice || mode == m);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(2), dp(2), dp(2), dp(2));
-        card.setBackground(shape(on ? 0xdd6a3a05 : 0xbb11131b, on ? 0xffffb000 : 0xff3b425a, dp(10)));
-        text(card, name, 12, on ? 0xffffd54a : Color.WHITE);
-        text(card, about, 10, 0xffc8cede);
-        card.setOnClickListener(v -> { mode = m; home(); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(120), -2);
-        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        card.setPadding(dp(2), dp(1), dp(2), dp(1));
+        card.setBackground(shape(on ? 0xdd6a3a05 : 0xcc0e1424, on ? 0xffff7a18 : 0xff3b425a, dp(10)));
+        TextView head = text(card, on ? name + "  \u2714" : name, 12, on ? 0xffffd54a : Color.WHITE);
+        head.setPadding(0, 0, 0, 0);
+        TextView sub = text(card, about, 9, 0xffc8cede);
+        sub.setPadding(0, 0, 0, 0);
+        card.setOnClickListener(v -> { trainingPick = practice; mode = m; home(); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(168), dp(38));
+        lp.setMargins(0, dp(2), 0, dp(2));
         parent.addView(card, lp);
     }
-
+    private void profileScreen() {
+        LinearLayout c = screen();
+        int rp = prefs.getInt("rp", 0), games = prefs.getInt("games", 0), wins = prefs.getInt("wins", 0);
+        text(c, "PROFIL", 24, 0xffffc107);
+        View badge = new View(this);
+        badge.setBackground(new Badge(rp));
+        c.addView(badge, new LinearLayout.LayoutParams(dp(84), dp(84)));
+        text(c, displayName(), 20, Color.WHITE);
+        text(c, Data.rankLabel(rp), 15, 0xffff8a3d);
+        text(c, "Pertandingan " + games + "  ·  Menang " + wins + "  ·  " + (games == 0 ? 0 : wins * 100 / games) + "%", 14, Color.WHITE);
+        text(c, "Gold " + prefs.getInt("gold", 0) + "  ·  Prestige " + prefs.getInt("prestige", 0), 14, 0xffffd54a);
+        button(c, "Ganti nama", false, () -> ask("Nama pemain", prefs.getString("name", ""), 14, n -> {
+            if (!n.isEmpty()) prefs.edit().putString("name", n).apply();
+            profileScreen();
+        }));
+        button(c, "Kembali", true, this::home);
+    }
+    private void rankScreen() {
+        LinearLayout c = screen();
+        int rp = prefs.getInt("rp", 0), tier = Data.rankIndex(rp);
+        text(c, "RANK", 24, 0xffffc107);
+        text(c, "Sekarang: " + Data.rankLabel(rp) + "  (" + rp + " RP)", 15, 0xffff8a3d);
+        for (int i = 0; i < Data.RANKS.length; i++)
+            text(c, (i == tier ? "\u25b6  " : "") + Data.RANKS[i], 15, i == tier ? 0xffffd54a : i < tier ? Color.WHITE : 0xff777f95);
+        text(c, "Menang menambah RP, kalah menguranginya. Latihan dan Zombie tidak mengubah rank.", 12, 0xffaab2c5);
+        button(c, "Kembali", true, this::home);
+    }
+    private void playTraining() {
+        custom = false;
+        leave();
+        List<String[]> humans = new ArrayList<>();
+        humans.add(me(""));
+        Game g = new Game(Data.TDM, random.nextInt(), humans, 0, false, null);
+        g.startTraining();
+        start(g);
+    }
     private void customScreen() {
         LinearLayout c = screen();
         inMenu = false;

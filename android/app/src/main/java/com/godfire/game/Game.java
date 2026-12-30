@@ -58,6 +58,36 @@ public final class Game {
     /** Jumlah kill lewat kepala, untuk misi harian. */
     public int headshots;
     public boolean donKilled;
+    /** Mode latihan: target bergerak yang tidak menembak, tanpa ronde dan tanpa rank. */
+    public boolean training;
+    private static final float[] RANGE = {8, 15, 25, 35};
+    private final float[] down = new float[4];
+    public void startTraining() {
+        training = true; phase = PLAY;
+        self.give(1, Data.ofClass(Data.AR)[0]); self.give(2, Data.SNIPER); self.cur = 1;
+        int target = 0;
+        for (Actor a : actors) if (a != self) {
+            if (a.team != self.team && target < RANGE.length) placeTarget(a, target++);
+            else { a.alive = false; a.gone = true; }
+        }
+    }
+    private void placeTarget(Actor a, int index) {
+        float[] p = world.freeSpot(rnd, self.x + (self.x < 0 ? 1 : -1) * RANGE[index], self.z, 2);
+        a.x = p[0]; a.z = p[1]; a.y = 0; a.vy = 0; a.alive = true; a.hp = a.maxHp; a.armor = 0;
+        a.yaw = (float) Math.atan2(a.x - self.x, a.z - self.z);
+    }
+    private void train(float dt) {
+        int target = 0;
+        for (Actor a : actors) {
+            if (a == self || a.gone) continue;
+            if (!a.alive) { if ((down[target] += dt) > 2) { down[target] = 0; placeTarget(a, target); } }
+            else { // bolak-balik menyamping
+                float side = ((int) (time / 1.6f) + target) % 2 == 0 ? 2.2f * dt : -2.2f * dt;
+                world.move(a, (float) Math.cos(a.yaw) * side, -(float) Math.sin(a.yaw) * side, dt);
+            }
+            target++;
+        }
+    }
 
     private final Random rnd = new Random();
     private final int tier;
@@ -394,6 +424,7 @@ public final class Game {
         time += dt;
         admin();
         for (Actor a : actors) a.safe = Math.max(0, a.safe - dt);
+        if (training) { admin(); for (Actor a : actors) a.skillCool -= dt; train(dt); return; }
         if (mode != Data.BR) {
             if (phase == BUY) {
                 if ((phaseTime -= dt) <= 0) { phase = PLAY; phaseTime = mode == Data.DUEL ? 60 : mode == Data.ZOMBIE ? 180 : ROUND_TIME; }

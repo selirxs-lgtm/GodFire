@@ -269,9 +269,11 @@ final class Hud extends View {
         } else if (game.mode != Data.BR) {
             text(c, String.valueOf(game.score[s.team]), cx - 90 * u, 24 * u, 22, 0xff6db8ff, Paint.Align.CENTER);
             text(c, String.valueOf(game.score[1 - s.team]), cx + 90 * u, 24 * u, 22, 0xffff6b6b, Paint.Align.CENTER);
+            if (game.training) text(c, "LATIHAN  ·  target 8 - 35 m", cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER); else
             text(c, "Ronde " + game.round + "  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
             int mine = 0, theirs = 0;
             for (Actor a : game.actors) if (a.alive) { if (a.team == s.team) mine++; else theirs++; }
+            if (!game.training)
             text(c, mine + " hidup  vs  " + theirs + " hidup  ·  menang " + Data.winRounds(game.mode) + " ronde", cx, 38 * u, 11, Color.WHITE, Paint.Align.CENTER);
         } else {
             int alive = 0; for (Actor a : game.actors) if (a.alive) alive++;
