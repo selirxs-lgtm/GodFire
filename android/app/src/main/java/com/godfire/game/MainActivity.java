@@ -39,7 +39,8 @@ public class MainActivity extends Activity {
     private String code = "";
     private boolean custom, fillBots = true, joining, adminUnlocked;
     private final Cheats cheats = new Cheats();
-    private int adminTab;
+    private int adminTab, rules;
+    private android.speech.tts.TextToSpeech voice;
     private Game game;
     private Room room;
     private GLSurfaceView gl;
@@ -57,6 +58,11 @@ public class MainActivity extends Activity {
         if (!prefs.contains("name")) prefs.edit().putString("name", "Player" + (100 + random.nextInt(900))).putInt("gold", 100).apply();
         if (!Art.load(this)) { Toast.makeText(this, "Berkas game rusak atau diubah. Pasang ulang GodFire.", Toast.LENGTH_LONG).show(); finish(); return; }
         sfx = new Sfx(this);
+        voice = new android.speech.tts.TextToSpeech(this, status -> {
+            if (status != android.speech.tts.TextToSpeech.SUCCESS || voice == null) return;
+            voice.setLanguage(new Locale("id", "ID"));
+            voice.setPitch(.55f);
+        });
         sfx.volume = prefs.getFloat("volume", .7f);
         music = MediaPlayer.create(this, R.raw.music);
         if (music != null) { music.setLooping(true); applyMusicVolume(); }
@@ -177,6 +183,7 @@ public class MainActivity extends Activity {
         AvatarView avatar = new AvatarView(this, equipped(Data.GUN), equipped(Data.CHAR), false);
         FrameLayout.LayoutParams mid = new FrameLayout.LayoutParams(dp(330), -1, Gravity.CENTER);
         mid.setMargins(0, dp(52), 0, dp(14));
+        avatar.pet(equipped(Data.PET), false);
         f.addView(avatar, mid);
 
         // kartu profil
@@ -187,7 +194,7 @@ public class MainActivity extends Activity {
         View badge = new View(this);
         badge.setBackground(new Badge(rp));
         who.addView(badge, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        text(who, prefs.getString("name", "Player") + "  ✎", 16, Color.WHITE);
+        text(who, displayName() + "  ✎", 16, Color.WHITE);
         text(profile, Data.rankLabel(rp), 13, 0xffff8a3d);
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
@@ -276,6 +283,14 @@ public class MainActivity extends Activity {
         bots.setText("Isi slot kosong dengan bot"); bots.setTextColor(Color.WHITE); bots.setChecked(fillBots);
         bots.setOnCheckedChangeListener((v, on) -> fillBots = on);
         c.addView(bots, new LinearLayout.LayoutParams(-2, -2));
+        String[] ruleNames = {"Khusus sniper", "Nyawa 200%", "Gravitasi rendah (lompat tinggi)"};
+        for (int i = 0; i < 3; i++) {
+            final int bit = 1 << i;
+            CheckBox rb = new CheckBox(this);
+            rb.setText(ruleNames[i]); rb.setTextColor(Color.WHITE); rb.setChecked((rules & bit) != 0);
+            rb.setOnCheckedChangeListener((v, on) -> rules = on ? rules | bit : rules & ~bit);
+            c.addView(rb, new LinearLayout.LayoutParams(-2, -2));
+        }
         LinearLayout r = row(c);
         java.util.function.Consumer<Boolean> go = join -> {
             code = box.getText().toString().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
@@ -330,6 +345,13 @@ public class MainActivity extends Activity {
         slider(c, "Kekuatan aim", "assist_power", .7f, .2f, 1);
         check(c, "Tembak otomatis saat membidik musuh", "autofire", true);
         check(c, "Balik arah atas/bawah", "invert", false);
+        check(c, "Suara karakter saat kill", "voice", true);
+        if (prefs.getInt("rp", 0) >= 600) button(c, "PRESTIGE: ulang rank, dapat mahkota", false, () ->
+                new AlertDialog.Builder(this).setMessage("Rank kembali ke Bronze dan namamu dapat mahkota permanen. Lanjut?")
+                        .setPositiveButton("Prestige", (d, w) -> {
+                            prefs.edit().putInt("rp", 0).putInt("prestige", prefs.getInt("prestige", 0) + 1).apply();
+                            home();
+                        }).setNegativeButton("Batal", null).setOnDismissListener(d -> immersive()).show());
         slider(c, "Kejelasan tombol", "hud_alpha", 1, .3f, 1.8f);
         slider(c, "Volume efek", "volume", .7f, 0, 1);
         slider(c, "Volume musik", "music", .5f, 0, 1);
@@ -370,24 +392,25 @@ public class MainActivity extends Activity {
     private Set<String> owned() { return new HashSet<>(Arrays.asList(prefs.getString("owned", "").split(","))); }
     private int equipped(int kind) { return prefs.getInt("equip" + kind, -1); }
     private int spinTab; // 0 senjata, 1 baju, 2 gloo wall
-    private boolean inTab(int skin) { int k = Data.SKINS[skin].kind; return (k == Data.CHAR ? 1 : k == Data.WALL ? 2 : 0) == spinTab; }
+    private boolean inTab(int skin) { int k = Data.SKINS[skin].kind; return (k == Data.CHAR ? 1 : k == Data.WALL ? 2 : k == Data.PET ? 3 : 0) == spinTab; }
     /** Gambar hadiah: baju diperagakan karakter 3D, lainnya kartu senjata. */
     private void spinScreen() {
         LinearLayout c = screen();
         LinearLayout tabs = row(c);
         final boolean spinOutfit = spinTab == 1;
-        String[] names = {"SPIN SENJATA", "SPIN BAJU", "SPIN GLOO WALL"};
-        for (int t = 0; t < 3; t++) { final int tab = t; button(tabs, names[t], spinTab == t, () -> { spinTab = tab; spinScreen(); }); }
+        String[] names = {"SENJATA", "BAJU", "GLOO WALL", "PET"};
+        for (int t = 0; t < 4; t++) { final int tab = t; button(tabs, names[t], spinTab == t, () -> { spinTab = tab; spinScreen(); }); }
         TextView title = text(c, "Gold " + prefs.getInt("gold", 0), 20, 0xffffd54a);
         ImageView reel = null;
         AvatarView model = null;
-        if (spinOutfit) {
+        if (spinOutfit || spinTab == 3) {
             model = new AvatarView(this, -1, equipped(Data.CHAR), true);
+            if (spinTab == 3) model.pet(Math.max(Data.firstPet(), equipped(Data.PET)), true);
             c.addView(model, new LinearLayout.LayoutParams(dp(200), dp(160)));
         } else reel = picture(c, "splash", 256, 144);
         final ImageView card = reel;
         final AvatarView wearer = model;
-        TextView prizeName = text(c, spinOutfit ? "Putar untuk dapat baju" : spinTab == 2 ? "Putar untuk dapat gloo wall" : "Putar untuk dapat skin senjata", 15, Color.WHITE);
+        TextView prizeName = text(c, spinOutfit ? "Putar untuk dapat baju" : spinTab == 3 ? "Putar untuk dapat pet" : spinTab == 2 ? "Putar untuk dapat gloo wall" : "Putar untuk dapat skin senjata", 15, Color.WHITE);
         LinearLayout buttons = row(c);
         TextView msg = text(c, "Peluang: Biasa 60% · Langka 28% · Epik 10% · Legenda 2%", 12, 0xffaab2c5);
         LinearLayout list = new LinearLayout(this);
@@ -423,7 +446,7 @@ public class MainActivity extends Activity {
                     n[0]++;
                     int shown = n[0] < 22 ? any.get(random.nextInt(any.size())) : prize;
                     Data.Skin s = Data.SKINS[shown];
-                    if (wearer != null) wearer.wear(shown); else card.setImageBitmap(Art.get("skin_" + shown));
+                    if (wearer != null) { if (spinTab == 3) wearer.pet(shown, true); else wearer.wear(shown); } else card.setImageBitmap(Art.get("skin_" + shown));
                     prizeName.setText(s.name + " · " + Data.RARITY[s.rarity]);
                     prizeName.setTextColor(Data.RARITY_COLOR[s.rarity]);
                     sfx.sound(3, .6f);
@@ -457,8 +480,10 @@ public class MainActivity extends Activity {
             card.setPadding(dp(4), dp(4), dp(4), dp(4));
             card.setBackground(shape(used ? 0xff6a4a08 : 0xff171b26, used ? 0xffffb000 : s.color, dp(10)));
             View art;
-            if (s.kind == Data.CHAR) {
-                art = new AvatarView(this, -1, i, true);
+            if (s.kind == Data.CHAR || s.kind == Data.PET) {
+                AvatarView view = new AvatarView(this, -1, s.kind == Data.CHAR ? i : -1, true);
+                if (s.kind == Data.PET) view.pet(i, true);
+                art = view;
                 card.addView(art, new LinearLayout.LayoutParams(dp(138), dp(104)));
             } else art = picture(card, "skin_" + i, 138, 78);
             art.setAlpha(got ? 1f : .35f);
@@ -476,8 +501,9 @@ public class MainActivity extends Activity {
     }
 
     // ---------- main ----------
+    private String displayName() { return (prefs.getInt("prestige", 0) > 0 ? "\u265b " : "") + prefs.getString("name", "Player"); }
     private String[] me(String netId) {
-        return new String[]{prefs.getString("name", "Player"), String.valueOf(equipped(Data.GUN)), String.valueOf(equipped(Data.CHAR)), netId};
+        return new String[]{displayName(), String.valueOf(equipped(Data.GUN)), String.valueOf(equipped(Data.CHAR)), netId, String.valueOf(equipped(Data.PET))};
     }
     private int tier() {
         int chosen = prefs.getInt("bot", -1);
@@ -543,7 +569,7 @@ public class MainActivity extends Activity {
         lobby(make ? "Membuat room..." : join ? "Mencari room " + roomCode + "..." : "Mencari pemain global...", Collections.singletonList(info[0]), null);
         new Thread(() -> {
             try {
-                Msg hello = new Msg(Msg.HELLO).s(info[0]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]));
+                Msg hello = new Msg(Msg.HELLO).s(info[0]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]), Integer.parseInt(info[4]));
                 Room room1 = Room.find(wanted, roomCode, hello, !make, !join);
                 int got = wanted;
                 for (int other = 0; room1 == null && other < 4; other++) { // mungkin modenya beda
@@ -583,7 +609,7 @@ public class MainActivity extends Activity {
             boolean bots = !custom || fillBots;
             if (!bots && humans.size() < 2 && mode != Data.ZOMBIE) { Toast.makeText(this, "Tanpa bot butuh minimal 2 pemain", Toast.LENGTH_SHORT).show(); return; }
             started[0] = true;
-            Game g = new Game(mode, random.nextInt(), humans, tier(), bots && mode == Data.TDM && sameTeam, room, bots);
+            Game g = new Game(mode, random.nextInt(), humans, tier(), bots && mode == Data.TDM && sameTeam, room, bots, custom ? rules : 0);
             for (int i = 1; i < humans.size(); i++) {
                 Msg m = g.startMsg(i);
                 m.to = humans.get(i)[3];
@@ -605,7 +631,7 @@ public class MainActivity extends Activity {
                     room.send(reply);
                     if (reply.type == Msg.WELCOME && humans.stream().noneMatch(h -> h[3].equals(id))) {
                         String n = m.s[0].length() > 14 ? m.s[0].substring(0, 14) : m.s[0];
-                        humans.add(new String[]{n, String.valueOf(m.i[0]), String.valueOf(m.i[1]), id});
+                        humans.add(new String[]{n, String.valueOf(m.i[0]), String.valueOf(m.i[1]), id, String.valueOf(m.i.length > 2 ? m.i[2] : -1)});
                         changed = true;
                     }
                 }
@@ -656,6 +682,11 @@ public class MainActivity extends Activity {
         g.assist = prefs.getBoolean("assist", true) ? prefs.getFloat("assist_power", .7f) : 0;
         g.fx = sfx;
         g.wallSkin = equipped(Data.WALL);
+        if (prefs.getBoolean("voice", true)) g.onKill = () -> ui.post(() -> {
+            if (voice == null) return;
+            String[] lines = {"Terlalu lambat", "Ini wilayahku", "Selamat tinggal", "Cuma segitu?", "Jangan main-main"};
+            voice.speak(lines[random.nextInt(lines.length)], android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "kill");
+        });
         Renderer3D renderer = new Renderer3D(g);
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(2);
@@ -771,6 +802,8 @@ public class MainActivity extends Activity {
         else if (!tdm && place > 0 && place <= 4) rp = 10 + Math.min(10, kills * 2);
         else rp = (duel ? -8 : -15) + Math.min(10, kills);
         if (horde) { gold = r.i[1] * 30 + Math.min(100, kills * 2); rp = 0; } // lawan zombie tidak mengubah rank
+        int fetched = equipped(Data.PET) >= 0 ? kills * 2 : 0;
+        gold += fetched;
         String trophy = null;
         if (g.donKilled) { // hadiah skin Legenda dari DON
             Set<String> have = owned();
@@ -790,6 +823,7 @@ public class MainActivity extends Activity {
         List<String> missions = Daily.record(prefs, g.mode, win, g.headshots);
         LinearLayout c = screen();
         for (String done : missions) text(c, "Misi selesai: " + done, 14, 0xff7dffa0);
+        if (fetched > 0) text(c, "Pet memungut +" + fetched + " gold", 13, 0xffffd54a);
         if (g.donKilled) text(c, trophy == null ? "DON kalah: +200 gold" : "DON kalah: dapat " + trophy + "!", 16, 0xffffb000);
         text(c, horde ? (win ? "SEMUA GELOMBANG SELESAI!" : "BERTAHAN " + r.i[1] + " GELOMBANG") : win ? "KAMU MENANG!" : draw ? "SERI" : !tdm && place > 0 ? "Peringkat #" + place : "KALAH", 28, 0xffffb000);
         if (tdm && !horde) text(c, "Skor ronde " + r.i[1 + g.self.team] + " - " + r.i[2 - g.self.team], 16, Color.WHITE);
@@ -836,5 +870,5 @@ public class MainActivity extends Activity {
         else if (inMenu) super.onBackPressed();
         else home();
     }
-    @Override protected void onDestroy() { leave(); if (sfx != null) sfx.release(); if (music != null) music.release(); super.onDestroy(); }
+    @Override protected void onDestroy() { leave(); if (voice != null) voice.shutdown(); if (sfx != null) sfx.release(); if (music != null) music.release(); super.onDestroy(); }
 }

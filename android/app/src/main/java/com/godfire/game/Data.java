@@ -70,7 +70,8 @@ public final class Data {
     public static final String[] RARITY = {"Biasa", "Langka", "Epik", "Legenda"};
     public static final int[] RARITY_WEIGHT = {60, 28, 10, 2};
     public static final int[] RARITY_COLOR = {0xff9aa4b2, 0xff3fa9ff, 0xffc061ff, 0xffffb000};
-    public static final int GUN = 0, CHAR = 1, CROSS = 2, WALL = 3;
+    public static final int GUN = 0, CHAR = 1, CROSS = 2, WALL = 3, PET = 4;
+    public static final int SNIPER_ONLY = 1, DOUBLE_HP = 2, LOW_GRAVITY = 4;
     public static final class Skin {
         public final int kind, rarity, color; public final String name;
         Skin(int kind, String name, int rarity, int color) { this.kind = kind; this.name = name; this.rarity = rarity; this.color = 0xff000000 | color; }
@@ -126,6 +127,8 @@ public final class Data {
         new Skin(WALL, "Gloo Racun", 2, 0x9ccc65),
         new Skin(WALL, "Gloo Emas", 3, 0xffca28),
         new Skin(WALL, "Gloo GODFIRE", 3, 0xff6f00),
+        new Skin(PET, "Anjing Mafia", 0, 0xc68642), new Skin(PET, "Kucing Bos", 1, 0x9e9e9e),
+        new Skin(PET, "Gagak Hitam", 2, 0x35354a), new Skin(PET, "Naga Kecil", 3, 0xff5722),
     };
     public static final String[] SKILL_NAME = {"DASH API", "ASAP EMAS", "SHIELD"};
     public static final float SKILL_COOL = 20;
@@ -153,6 +156,7 @@ public final class Data {
         }
     }
     /** Skin yang punya pola sendiri (senjata dan baju). */
-    public static boolean patterned(int skin) { return skin >= 0 && skin < SKINS.length && SKINS[skin].kind != CROSS; }
+    public static boolean patterned(int skin) { return skin >= 0 && skin < SKINS.length && SKINS[skin].kind != CROSS && SKINS[skin].kind != PET; }
+    public static int firstPet() { for (int i = 0; i < SKINS.length; i++) if (SKINS[i].kind == PET) return i; return SKINS.length; }
     public static final String[] BOT_NAMES = {"Rambo", "Joko", "Ucup", "Naga", "Elang", "Macan", "Kancil", "Bagas", "Raka", "Dewa", "Sinta", "Bima", "Gatot", "Arjuna", "Srikandi", "Petir", "Komodo", "Garuda", "Badak", "Hiu"};
 }

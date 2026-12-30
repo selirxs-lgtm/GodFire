@@ -24,6 +24,18 @@ public final class World {
         boxes.add(b); flat = null;
         return b;
     }
+    public float gravity = 20;
+    /** Arah permukaan tembok di titik itu {nx, nz}; null kalau bukan dinding tegak. */
+    public float[] wallNormal(float x, float y, float z) {
+        for (Box b : boxes) {
+            if (x < b.x0 - .03f || x > b.x1 + .03f || z < b.z0 - .03f || z > b.z1 + .03f || y < b.y0 || y > b.y1 || b.color == GLOO) continue;
+            if (Math.abs(x - b.x0) < .03f) return new float[]{-1, 0};
+            if (Math.abs(x - b.x1) < .03f) return new float[]{1, 0};
+            if (Math.abs(z - b.z0) < .03f) return new float[]{0, -1};
+            if (Math.abs(z - b.z1) < .03f) return new float[]{0, 1};
+        }
+        return null;
+    }
     public void remove(Box b) { boxes.remove(b); flat = null; }
     private static final float R = .42f, H = 1.8f;
 
@@ -113,7 +125,7 @@ public final class World {
         boolean hit = false;
         if (!blocked(a.x + dx, a.y, a.z)) a.x += dx; else hit = true;
         if (!blocked(a.x, a.y, a.z + dz)) a.z += dz; else hit = true;
-        a.vy -= 20 * dt;
+        a.vy -= gravity * dt;
         float ny = a.y + a.vy * dt, g = nGround(flat(), a.x, a.y, a.z);
         a.ground = ny <= g;
         if (a.ground) { ny = g; a.vy = 0; }

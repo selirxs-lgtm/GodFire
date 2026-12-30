@@ -8,6 +8,7 @@ public final class Msg {
             SNAP = 10, STATE = 11, SHOT = 12, HIT = 13, PICK = 14, HEAL = 15, BUY = 16,
             WALL = 17, WALL_ADD = 28,
             SKILL = 18, SKILL_FX = 29,
+            SPRAY = 19, SPRAY_FX = 30,
             HURT = 20, KILL = 21, LOOT_ADD = 22, LOOT_DEL = 23, GOT = 24, ROUND = 25, ROUND_END = 26, END = 27;
     public int type;
     public String from = "", to = "";

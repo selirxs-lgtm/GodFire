@@ -27,6 +27,17 @@ final class AvatarView extends View {
         this.still = still; this.gunSkin = gunSkin;
         wear(charSkin);
     }
+    private int petSkin = -1;
+    /** Pet di samping karakter; alone = hanya pet (kartu koleksi). */
+    void pet(int skin, boolean alone) {
+        if (skin < 0) return;
+        petSkin = skin;
+        if (alone) boxes.clear();
+        float k = alone ? 2.4f : 1.2f, side = alone ? 0 : -1.05f;
+        for (float[] b : Pets.boxes(skin))
+            add(side + b[0] * k, b[1] * k + (alone ? .4f : Pets.flies(skin) ? 1.2f : 0), b[2] * k - (alone ? 0 : .3f), b[3] * k, b[4] * k, b[5] * k, Pets.color(b), null);
+        invalidate();
+    }
     void wear(int charSkin) {
         boxes.clear();
         Bitmap outfit = pattern(charSkin), metal = still ? null : pattern(gunSkin);

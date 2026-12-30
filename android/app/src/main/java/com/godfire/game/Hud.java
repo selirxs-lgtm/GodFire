@@ -75,7 +75,7 @@ final class Hud extends View {
                 float x = e.getX(index), y = e.getY(index);
                 String id = hit(x, y);
                 Touch t = new Touch(x, y, "btn");
-                if ("watch".equals(id)) game.nextViewer();
+                if ("watch".equals(id)) { if (game.killcam != null) game.killcam = null; else game.nextViewer(); }
                 else if (id == null) {
                     if (x < getWidth() * .4f) { t.type = "move"; stickOn = true; stickX = x; stickY = y; }
                     else t.type = "look";
@@ -91,6 +91,7 @@ final class Hud extends View {
                 else if (id.startsWith("tab")) shopTab = id.charAt(3) - '0';
                 else if (id.equals("gloo")) game.gloo();
                 else if (id.equals("skill")) game.useSkill();
+                else if (id.equals("spray")) game.spray();
                 else if (id.startsWith("buy")) game.requestBuy(Data.shop(shopTab)[id.charAt(3) - '0']);
                 touches.put(pid, t);
             } else if (action == MotionEvent.ACTION_MOVE) {
@@ -170,7 +171,7 @@ final class Hud extends View {
             }
             if (k.get(Cheats.VIS, 3)) {
                 fill(c, new RectF(x - half - 6 * u, top[1], x - half - 2 * u, feet[1]), 0x99000000, 1);
-                fill(c, new RectF(x - half - 6 * u, feet[1] - h * Math.max(0, Math.min(100, a.hp)) / 100, x - half - 2 * u, feet[1]), 0xff4cd964, 1);
+                fill(c, new RectF(x - half - 6 * u, feet[1] - h * Math.max(0, Math.min(1, a.hp / a.maxHp)), x - half - 2 * u, feet[1]), 0xff4cd964, 1);
             }
             if (k.get(Cheats.VIS, 1)) text(c, a.name, x, top[1] - 4 * u, 10, Color.WHITE, Paint.Align.CENTER);
             if (k.get(Cheats.VIS, 2)) text(c, (int) Math.hypot(a.x - s.x, a.z - s.z) + " m", x, feet[1] + 12 * u, 10, 0xffffd54a, Paint.Align.CENTER);
@@ -290,6 +291,14 @@ final class Hud extends View {
             // sudah gugur: tombol disembunyikan, tinggal menonton
             Actor v = game.viewer();
             button(c, "quit", "✕", false, 0x77141822, 8);
+            Game.Killcam cam = game.killcam;
+            if (cam != null) {
+                Actor k = game.actors.get(cam.killer);
+                fill(c, new RectF(0, H - 86 * u, W, H), 0x99000000, 0);
+                text(c, "KILLCAM", cx, H - 62 * u, 20, 0xffff6b6b, Paint.Align.CENTER);
+                text(c, "Ditembak " + k.name + " dari " + (int) Math.hypot(k.x - s.x, k.z - s.z) + " m  ·  ketuk untuk lewati", cx, H - 38 * u, 13, Color.WHITE, Paint.Align.CENTER);
+                return;
+            }
             text(c, "KAMU GUGUR", cx, H - 62 * u, 20, 0xffff6b6b, Paint.Align.CENTER);
             if (v != s) text(c, "Menonton " + v.name + "  ·  ketuk layar untuk ganti", cx, H - 38 * u, 13, Color.WHITE, Paint.Align.CENTER);
             if (game.phase == Game.ROUND_OVER) text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
@@ -306,6 +315,7 @@ final class Hud extends View {
         button(c, "ads", "SCOPE", game.ads, 0x77141822, 29);
         button(c, "reload", "RELOAD", false, 0x77141822, 29);
         button(c, "skill", game.skillWait > 0 ? String.valueOf((int) Math.ceil(game.skillWait)) : Data.SKILL_NAME[Data.skill(s.skinChar)], false, game.skillWait > 0 ? 0x77141822 : 0xaa8a5a00, 29);
+        button(c, "spray", "SPRAY", false, 0x77141822, 10);
         button(c, "gloo", "GLOO " + s.gloo, false, 0x88106a9a, 29);
         button(c, "med", "", false, 0x77141822, 10);
         RectF med = rect("med");
@@ -324,7 +334,7 @@ final class Hud extends View {
         fill(c, new RectF(hx, 368 * u, hx + 260 * u, 374 * u), 0x88000000, 3);
         fill(c, new RectF(hx, 368 * u, hx + 260 * u * Math.max(0, Math.min(100, s.armor)) / 100, 374 * u), 0xff3fa9ff, 3);
         fill(c, new RectF(hx, 376 * u, hx + 260 * u, 385 * u), 0x88000000, 3);
-        fill(c, new RectF(hx, 376 * u, hx + 260 * u * Math.max(0, Math.min(100, s.hp)) / 100, 385 * u), 0xff4cd964, 3);
+        fill(c, new RectF(hx, 376 * u, hx + 260 * u * Math.max(0, Math.min(1, s.hp / s.maxHp)), 385 * u), 0xff4cd964, 3);
 
         if (game.phase == Game.BUY) {
             fill(c, new RectF(cx - 250 * u, 50 * u, cx + 250 * u, 282 * u), 0xee11131b, 14);

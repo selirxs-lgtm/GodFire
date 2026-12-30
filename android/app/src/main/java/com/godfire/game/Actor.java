@@ -1,7 +1,7 @@
 package com.godfire.game;
 
 public final class Actor {
-    public int id, team, skinGun = -1, skinChar = -1;
+    public int id, team, skinGun = -1, skinChar = -1, skinPet = -1;
     public String name;
     public boolean bot, alive = true, ground, crouch;
     public float x, y, z, vy, yaw, pitch, hp = 100, armor, safe;

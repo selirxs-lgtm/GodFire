@@ -1,6 +1,10 @@
 package com.godfire.game;
 
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.opengl.GLES20;
 import android.opengl.GLUtils;
 import android.opengl.GLSurfaceView;
@@ -233,6 +237,60 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         box(m, .24f, .07f, .02f, 0xff2a0a0a, 0, 1.55f, -.24f);
         if (boss) { box(m, .56f, .1f, .56f, 0xff111111, 0, 1.93f, 0); box(m, .34f, .2f, .34f, 0xff111111, 0, 2.07f, 0); }
     }
+    private void pet(float[] m, Actor a, float[] s) {
+        // punya sendiri digambar di depan supaya terlihat; punya orang lain di samping belakang
+        float ahead = a == game.self ? 1.9f : -.7f, side = a == game.self ? 1f : .8f;
+        float sin = (float) Math.sin(a.yaw), cos = (float) Math.cos(a.yaw);
+        float fly = Pets.flies(a.skinPet) ? 1.1f + (float) Math.sin(spin * .05f) * .12f : (float) Math.abs(Math.sin(s[3] * 1.5f)) * .12f;
+        Matrix.setIdentityM(m, 0);
+        Matrix.translateM(m, 0, s[0] - sin * ahead + cos * side, s[1] + fly, s[2] - cos * ahead - sin * side);
+        Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);
+        for (float[] b : Pets.boxes(a.skinPet)) box(m, b[3], b[4], b[5], Pets.color(b), b[0], b[1], b[2]);
+    }
+    private void sprays() {
+        if (game.sprays.isEmpty()) return;
+        bind(cubeVbo, false);
+        for (Game.Spray s : game.sprays) {
+            use(sprayTexture(game.actors.get(s.actor).name));
+            Matrix.setIdentityM(model, 0);
+            Matrix.translateM(model, 0, s.x, s.y, s.z);
+            Matrix.rotateM(model, 0, (float) Math.toDegrees(Math.atan2(s.nx, s.nz)), 0, 1, 0);
+            Matrix.scaleM(model, 0, 1.5f, 1.5f, .02f);
+            GLES20.glUniform3f(uScale, 1, 1, 1);
+            GLES20.glVertexAttrib3f(aColor, 1, 1, 1);
+            matrices(model);
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36);
+        }
+        use(white);
+    }
+    /** Poster "GODFIRE + nama"; digeser setengah karena koordinat tekstur mulai dari tengah. */
+    private int sprayTexture(String name) {
+        String key = "spray:" + name;
+        Integer have = textures.get(key);
+        if (have != null) return have;
+        Bitmap art = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(art);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        c.drawColor(0xff14080a);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(10); p.setColor(0xffffb000); c.drawRect(8, 8, 248, 248, p);
+        p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
+        p.setColor(0xffff5a00); c.drawCircle(128, 76, 34, p);
+        p.setColor(0xffffd54a); c.drawCircle(128, 86, 18, p);
+        p.setTextSize(46); c.drawText("GODFIRE", 128, 164, p);
+        p.setColor(Color.WHITE); p.setTextSize(30); c.drawText(name, 128, 214, p);
+        Bitmap rolled = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+        Canvas r = new Canvas(rolled);
+        for (int x = -128; x <= 128; x += 256) for (int y = -128; y <= 128; y += 256) r.drawBitmap(art, x, y, null);
+        int[] id = {0};
+        GLES20.glGenTextures(1, id, 0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0]);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, rolled, 0);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        textures.put(key, id[0]);
+        return id[0];
+    }
     /** Perisai dan asap emas, digambar tembus pandang. */
     private void effects() {
         if (game.effects.isEmpty()) return;
@@ -271,15 +329,25 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     }
     private void draw() {
         Actor self = game.self, eye = game.viewer();
+        Game.Killcam cam = game.killcam;
+        float[] past = cam == null ? null : cam.frames.get(Math.min(cam.frames.size() - 1, (int) (cam.time * 15)));
         float[] at = eye == self ? null : smooth.get(eye.id);
         eyeHeight += (World.eye(eye) - eyeHeight) * .3f;
         float ex = at == null ? eye.x : at[0], ey = (at == null ? eye.y : at[1]) + eyeHeight, ez = at == null ? eye.z : at[2];
         float want = game.ads ? (Data.CLS[self.gun()] == Data.SNIPER ? 22 : 52) : game.cheats.get(Cheats.VIS, 8) ? 100 : 75;
         fov += (want - fov) * .25f;
         Matrix.perspectiveM(proj, 0, fov, (float) width / height, .05f, 400);
+        float pitch = eye.pitch, yaw = eye.yaw;
+        if (past != null) { // lihat dari mata pembunuh ke arah kita
+            int k = cam.killer * 5, v = cam.victim * 5;
+            ex = past[k]; ey = past[k + 1] + 1.6f; ez = past[k + 2];
+            float dx = past[v] - ex, dz = past[v + 2] - ez;
+            yaw = (float) Math.atan2(-dx, -dz);
+            pitch = (float) Math.atan2(past[v + 1] + 1 - ey, Math.hypot(dx, dz) + .01f);
+        }
         Matrix.setIdentityM(view, 0);
-        Matrix.rotateM(view, 0, (float) Math.toDegrees(-eye.pitch), 1, 0, 0);
-        Matrix.rotateM(view, 0, (float) Math.toDegrees(-eye.yaw), 0, 1, 0);
+        Matrix.rotateM(view, 0, (float) Math.toDegrees(-pitch), 1, 0, 0);
+        Matrix.rotateM(view, 0, (float) Math.toDegrees(-yaw), 0, 1, 0);
         Matrix.translateM(view, 0, -ex, -ey, -ez);
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
 
@@ -329,12 +397,19 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             float dx = (a.x - s[0]) * .35f, dz = (a.z - s[2]) * .35f;
             s[0] += dx; s[1] += (a.y - s[1]) * .35f; s[2] += dz;
             s[3] = Math.hypot(dx, dz) > .008 ? s[3] + .2f : 0;
-            if (!a.alive || a == self || a == eye) continue; // kamera ada di kepala eye
+            float facing = a.yaw;
+            if (past != null) {
+                int k = a.id * 5;
+                if (past[k + 4] == 0 || a.id == cam.killer) continue;
+                s = new float[]{past[k], past[k + 1], past[k + 2], 0};
+                facing = past[k + 3];
+            } else if (a.skinPet >= 0 && a.alive) pet(m, a, s);
+            if (past == null && (!a.alive || a == self || a == eye)) continue; // kamera ada di kepala eye
             boolean mate = game.mode != Data.BR && a.team == self.team;
             int shirt = skinned(a.skinChar) ? 0xffffffff : mate ? 0xff2f6fed : 0xffd63a3a;
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
-            Matrix.rotateM(m, 0, (float) Math.toDegrees(a.yaw), 0, 1, 0);
+            Matrix.rotateM(m, 0, (float) Math.toDegrees(facing), 0, 1, 0);
             Matrix.scaleM(m, 0, a.scale, a.scale, a.scale);
             if (a.kind >= 2) { zombie(m, a.kind == 3, (float) Math.sin(s[3]) * .22f); continue; }
             float swing = (float) Math.sin(s[3]) * .25f;
@@ -412,9 +487,10 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         }
 
         effects();
+        sprays();
 
         // senjata di tangan
-        if (eye.alive && !(self.alive && game.ads && Data.CLS[self.gun()] == Data.SNIPER)) {
+        if (past == null && eye.alive && !(self.alive && game.ads && Data.CLS[self.gun()] == Data.SNIPER)) {
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
             float[] keep = viewProj.clone();
             Matrix.perspectiveM(viewProj, 0, 70, (float) width / height, .05f, 10);
