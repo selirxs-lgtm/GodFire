@@ -16,7 +16,7 @@ final class HudLayout {
             case "crouch": return r(w - 92, 322, 58, 58);
             case "ads": return r(w - 88, 162, 58, 58);
             case "reload": return r(w - 180, 227, 58, 58);
-            case "gloo": return r(w - 254, 302, 58, 58);
+            case "gloo": return r(w - 178, 150, 58, 58);
             case "med": return r(w / 2 + 140, 338, 56, 44);
             case "pick": return r(w - 340, 196, 140, 44);
             case "slot0": return r(w / 2 - 130, 306, 84, 40);

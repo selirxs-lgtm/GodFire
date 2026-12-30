@@ -216,6 +216,11 @@ public class MainActivity extends Activity {
         button(left, "PENGATURAN", false, this::settingsScreen).setMinimumWidth(dp(140));
         button(left, "CUSTOM ROOM", false, this::customScreen).setMinimumWidth(dp(140));
 
+        for (int i = 0; i < left.getChildCount(); i++) { // rapat supaya tidak menimpa kartu profil
+            LinearLayout.LayoutParams small = (LinearLayout.LayoutParams) left.getChildAt(i).getLayoutParams();
+            small.height = dp(40); small.setMargins(dp(4), dp(2), dp(4), dp(2));
+        }
+
         LinearLayout right = panel(f, Gravity.BOTTOM | Gravity.RIGHT);
         right.setGravity(Gravity.RIGHT);
         modeCard(right, Data.DUEL, "1 VS 1", "Cepat, menang 3 ronde");
