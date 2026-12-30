@@ -299,8 +299,8 @@ final class Hud extends View {
         float fy = 50 * u;
         for (String line : game.feed) { text(c, line, W - 10 * u, fy, 11, Color.WHITE, Paint.Align.RIGHT); fy += 15 * u; }
         if (game.toastTime > 0) text(c, game.toast, cx, H * .3f, 15, 0xffffd54a, Paint.Align.CENTER);
-        float cy = 144 * u;
-        for (Game.Chat line : game.chats) { text(c, line.text, 90 * u, cy, 11, 0xff9fe8ff, Paint.Align.LEFT); cy += 15 * u; }
+        float chatY = 144 * u;
+        for (Game.Chat line : game.chats) { text(c, line.text, 90 * u, chatY, 11, 0xff9fe8ff, Paint.Align.LEFT); chatY += 15 * u; }
         if (s.alive) for (Game.Ping ping : game.pings) {
             float[] at = project(ping.x, ping.y + 1.2f, ping.z);
             if (at == null) continue;
@@ -382,9 +382,9 @@ final class Hud extends View {
                 text(c, owned ? "DIMILIKI" : String.valueOf(Data.PRICE[item]), r.centerX(), r.top + 58 * u, 11, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
             }
         } else if (game.phase == Game.ROUND_OVER) {
-        if (chatOpen) for (int k = 0; k < Game.CHATS.length; k++) {
-            fill(c, chatRect(k), 0xee1b2233, 8);
-            text(c, Game.CHATS[k], chatRect(k).centerX(), chatRect(k).centerY() + 4 * u, 12, Color.WHITE, Paint.Align.CENTER);
+        if (chatOpen) for (int n = 0; n < Game.CHATS.length; n++) {
+            fill(c, chatRect(n), 0xee1b2233, 8);
+            text(c, Game.CHATS[n], chatRect(n).centerX(), chatRect(n).centerY() + 4 * u, 12, Color.WHITE, Paint.Align.CENTER);
         }
             text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
         }
