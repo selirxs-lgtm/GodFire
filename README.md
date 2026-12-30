@@ -35,7 +35,10 @@ Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipaka
 - Rank Bronze sampai Master, lalu Elit Master 1-10000 dengan logo.
 - Misi harian, hadiah login, emote di lobby, cuaca siang/senja/hujan malam.
 - **Custom Room**: buat atau gabung pakai kode, dengan atau tanpa bot.
-- Inventori: 1 pistol + 2 senjata. Ada rumah berpintu dan berjendela untuk berlindung.
+- Inventori: 1 pistol + 2 senjata. Ada rumah berpintu dan berjendela untuk berlindung, termasuk rumah 2 lantai dengan tangga luar.
+- Damage beda tiap senjata dan tiap bagian tubuh (kepala, dada, badan, kaki), dengan angka damage melayang saat kena.
+- Menu admin: 55 cheat, termasuk AIM Silent dengan pilihan bagian tubuh.
+- Chat cepat 14 pesan.
 - **Main Online**: otomatis dicarikan room, slot kosong diisi bot setelah 20 detik.
 - **Main bareng teman**: mode dan kode room sama. Orang pertama jadi host.
 - Geser kiri untuk jalan, kanan untuk melihat. Sensitivitas di Pengaturan.
