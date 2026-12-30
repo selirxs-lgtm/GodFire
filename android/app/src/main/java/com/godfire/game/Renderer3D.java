@@ -38,6 +38,8 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     private static final String[] MAP_TEX = {"tex_grass", "tex_brick", "tex_concrete", "tex_wood", "tex_leaves"};
 
     Renderer3D(Game game) { this.game = game; }
+    /** Jarak mulai dan panjang kabut; grafis rendah memakai kabut lebih dekat. */
+    float fogStart = 45, fogSpan = 110;
 
     private int texture(String name) {
         Integer have = textures.get(name);
@@ -71,11 +73,11 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     private static FloatBuffer buffer(int floats) { return ByteBuffer.allocateDirect(floats * 4).order(ByteOrder.nativeOrder()).asFloatBuffer(); }
 
     @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-        String vs = "uniform mat4 uMvp,uModel;uniform vec3 uEye,uScale;attribute vec3 aPos,aNormal,aColor;varying vec3 vColor;varying float vFog;varying vec2 vUv;"
+        String vs = "uniform mat4 uMvp,uModel;uniform vec3 uEye,uScale;uniform vec2 uRange;attribute vec3 aPos,aNormal,aColor;varying vec3 vColor;varying float vFog;varying vec2 vUv;"
                 + "void main(){gl_Position=uMvp*vec4(aPos,1.0);vec3 n=normalize(mat3(uModel)*aNormal);"
                 + "vec3 p=aPos*uScale;vec3 a=abs(aNormal);vUv=a.y>0.5?p.xz:(a.x>0.5?vec2(p.z,-p.y):vec2(p.x,-p.y));"
                 + "vColor=aColor*(0.62+0.45*max(dot(n,vec3(0.37,0.84,0.39)),0.0));"
-                + "vFog=clamp((distance((uModel*vec4(aPos,1.0)).xyz,uEye)-45.0)/110.0,0.0,1.0);}";
+                + "vFog=clamp((distance((uModel*vec4(aPos,1.0)).xyz,uEye)-uRange.x)/uRange.y,0.0,1.0);}";
         String fs = "precision mediump float;uniform vec4 uTint;uniform sampler2D uTex;varying vec3 vColor;varying float vFog;varying vec2 vUv;uniform float uFog;uniform vec3 uSky,uLight;"
                 + "void main(){gl_FragColor=vec4(mix(texture2D(uTex,vUv).rgb*vColor*uTint.rgb*uLight,uSky,vFog*uFog),uTint.a);}";
         program = GLES20.glCreateProgram();
@@ -354,6 +356,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         GLES20.glUseProgram(program);
         GLES20.glUniform3fv(uSky, 1, SKY[game.weather], 0);
         GLES20.glUniform3fv(uLight, 1, LIGHT[game.weather], 0);
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uRange"), fogStart, fogSpan);
         GLES20.glUniform1f(uFog, game.cheats.get(Cheats.VIS, 9) ? 0 : 1);
         GLES20.glUniform3f(uEye, ex, ey, ez);
         GLES20.glUniform4f(uTint, 1, 1, 1, 1);

@@ -9,6 +9,7 @@ public final class Msg {
             WALL = 17, WALL_ADD = 28,
             SKILL = 18, SKILL_FX = 29,
             SPRAY = 19, SPRAY_FX = 30,
+            CHAT = 31, CHAT_FX = 32,
             HURT = 20, KILL = 21, LOOT_ADD = 22, LOOT_DEL = 23, GOT = 24, ROUND = 25, ROUND_END = 26, END = 27;
     public int type;
     public String from = "", to = "";

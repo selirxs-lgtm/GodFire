@@ -313,6 +313,17 @@ public class MainActivity extends Activity {
             profileScreen();
         }));
         button(c, "Kembali", true, this::home);
+        text(c, "RIWAYAT PERTANDINGAN", 16, 0xffffc107);
+        java.text.SimpleDateFormat date = new java.text.SimpleDateFormat("dd/MM HH:mm", Locale.US);
+        String saved = prefs.getString("history", "");
+        if (saved.isEmpty()) text(c, "Belum ada pertandingan.", 13, 0xffaab2c5);
+        else for (String line : saved.split("\n")) {
+            String[] h = line.split(";");
+            if (h.length < 6) continue;
+            int points = Integer.parseInt(h[5]);
+            text(c, date.format(new java.util.Date(Long.parseLong(h[0]))) + "  ·  " + h[1] + "  ·  " + h[2] + "  ·  " + h[3] + " kill / " + h[4] + " mati  ·  " + (points >= 0 ? "+" : "") + points + " RP",
+                    13, h[2].equals("MENANG") ? 0xff7dffa0 : Color.WHITE);
+        }
     }
     private void rankScreen() {
         LinearLayout c = screen();
@@ -403,6 +414,13 @@ public class MainActivity extends Activity {
         LinearLayout c = screen();
         text(c, "PENGATURAN", 22, Color.WHITE);
         button(c, "ATUR HUD (geser & ukuran tombol)", true, this::hudScreen);
+        LinearLayout quality = row(c);
+        text(quality, "Grafis  ", 14, Color.WHITE);
+        String[] levels = {"RENDAH", "SEDANG", "TINGGI"};
+        for (int i = 0; i < 3; i++) {
+            final int level = i;
+            button(quality, levels[i], prefs.getInt("gfx", 2) == i, () -> { prefs.edit().putInt("gfx", level).apply(); settingsScreen(); });
+        }
         slider(c, "Sensitivitas", "sens", 1, .2f, 3);
         slider(c, "Sensitivitas scope", "ads", 1, .2f, 3);
         check(c, "Aim lengket (geser ke atas = bidik kepala)", "assist", true);
@@ -755,6 +773,14 @@ public class MainActivity extends Activity {
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(2);
         gl.setRenderer(renderer);
+        int gfx = prefs.getInt("gfx", 2);
+        if (gfx < 2) { // gambar 3D di resolusi lebih kecil, tombol HUD tetap tajam
+            android.util.DisplayMetrics screen = new android.util.DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getRealMetrics(screen);
+            float k = gfx == 0 ? .55f : .75f;
+            gl.getHolder().setFixedSize((int) (screen.widthPixels * k), (int) (screen.heightPixels * k));
+            if (gfx == 0) { renderer.fogStart = 35; renderer.fogSpan = 80; }
+        }
         int cross = equipped(Data.CROSS);
         g.cheats = cheats;
         final View[] menu = {null};
@@ -884,6 +910,12 @@ public class MainActivity extends Activity {
         int before = prefs.getInt("rp", 0), after = Math.max(0, before + rp);
         prefs.edit().putInt("rp", after).putInt("gold", prefs.getInt("gold", 0) + gold)
                 .putInt("games", prefs.getInt("games", 0) + 1).putInt("wins", prefs.getInt("wins", 0) + (win ? 1 : 0)).apply();
+        String outcome = win ? "MENANG" : draw ? "SERI" : !tdm && place > 0 ? "#" + place : "KALAH";
+        String entry = System.currentTimeMillis() + ";" + Data.MODE_NAME[g.mode] + ";" + outcome + ";" + kills + ";" + deaths + ";" + (after - before);
+        List<String> history = new ArrayList<>(Arrays.asList(prefs.getString("history", "").split("\n")));
+        history.remove("");
+        history.add(0, entry);
+        prefs.edit().putString("history", String.join("\n", history.subList(0, Math.min(20, history.size())))).apply();
         List<String> missions = Daily.record(prefs, g.mode, win, g.headshots);
         LinearLayout c = screen();
         for (String done : missions) text(c, "Misi selesai: " + done, 14, 0xff7dffa0);

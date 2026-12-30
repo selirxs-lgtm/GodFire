@@ -53,8 +53,17 @@ final class Hud extends View {
     }
     private RectF r(float x, float y, float w, float h) { return new RectF(x * u, y * u, (x + w) * u, (y + h) * u); }
 
+    private boolean chatOpen;
+    private RectF chatRect(int k) {
+        RectF b = rect("chat");
+        float w = 160 * u, h = 30 * u, step = 34 * u;
+        float x = b.right + 6 * u + w > getWidth() ? b.left - 6 * u - w : b.right + 6 * u;
+        float y = Math.max(0, Math.min(b.top, getHeight() - step * Game.CHATS.length));
+        return new RectF(x, y + k * step, x + w, y + k * step + h);
+    }
     private String hit(float x, float y) {
         if (!game.self.alive) return rect("quit").contains(x, y) ? "quit" : "watch";
+        if (chatOpen) for (int k = 0; k < Game.CHATS.length; k++) if (chatRect(k).contains(x, y)) return "say" + k;
         if (game.phase == Game.BUY && game.self.alive)
             {
             for (int k = 0; k < Data.SHOP_TABS.length; k++) if (rect("tab" + k).contains(x, y)) return "tab" + k;
@@ -92,6 +101,8 @@ final class Hud extends View {
                 else if (id.equals("gloo")) game.gloo();
                 else if (id.equals("skill")) game.useSkill();
                 else if (id.equals("spray")) game.spray();
+                else if (id.equals("chat")) chatOpen = !chatOpen;
+                else if (id.startsWith("say")) { game.quickChat(id.charAt(3) - '0'); chatOpen = false; }
                 else if (id.startsWith("buy")) game.requestBuy(Data.shop(shopTab)[id.charAt(3) - '0']);
                 touches.put(pid, t);
             } else if (action == MotionEvent.ACTION_MOVE) {
@@ -288,6 +299,15 @@ final class Hud extends View {
         float fy = 50 * u;
         for (String line : game.feed) { text(c, line, W - 10 * u, fy, 11, Color.WHITE, Paint.Align.RIGHT); fy += 15 * u; }
         if (game.toastTime > 0) text(c, game.toast, cx, H * .3f, 15, 0xffffd54a, Paint.Align.CENTER);
+        float cy = 144 * u;
+        for (Game.Chat line : game.chats) { text(c, line.text, 90 * u, cy, 11, 0xff9fe8ff, Paint.Align.LEFT); cy += 15 * u; }
+        if (s.alive) for (Game.Ping ping : game.pings) {
+            float[] at = project(ping.x, ping.y + 1.2f, ping.z);
+            if (at == null) continue;
+            int color = ping.type == 0 ? 0xffff5252 : ping.type == 1 ? 0xffffd54a : 0xff55e0ff;
+            text(c, "\u25bc", at[0], at[1], 18, color, Paint.Align.CENTER);
+            text(c, (int) Math.hypot(ping.x - s.x, ping.z - s.z) + " m", at[0], at[1] - 18 * u, 10, color, Paint.Align.CENTER);
+        }
 
         if (!s.alive) {
             // sudah gugur: tombol disembunyikan, tinggal menonton
@@ -318,6 +338,7 @@ final class Hud extends View {
         button(c, "reload", "RELOAD", false, 0x77141822, 29);
         button(c, "skill", game.skillWait > 0 ? String.valueOf((int) Math.ceil(game.skillWait)) : Data.SKILL_NAME[Data.skill(s.skinChar)], false, game.skillWait > 0 ? 0x77141822 : 0xaa8a5a00, 29);
         button(c, "spray", "SPRAY", false, 0x77141822, 10);
+        button(c, "chat", "CHAT", chatOpen, 0x77141822, 8);
         button(c, "gloo", "GLOO " + s.gloo, false, 0x88106a9a, 29);
         button(c, "med", "", false, 0x77141822, 10);
         RectF med = rect("med");
@@ -361,6 +382,10 @@ final class Hud extends View {
                 text(c, owned ? "DIMILIKI" : String.valueOf(Data.PRICE[item]), r.centerX(), r.top + 58 * u, 11, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
             }
         } else if (game.phase == Game.ROUND_OVER) {
+        if (chatOpen) for (int k = 0; k < Game.CHATS.length; k++) {
+            fill(c, chatRect(k), 0xee1b2233, 8);
+            text(c, Game.CHATS[k], chatRect(k).centerX(), chatRect(k).centerY() + 4 * u, 12, Color.WHITE, Paint.Align.CENTER);
+        }
             text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
         }
     }

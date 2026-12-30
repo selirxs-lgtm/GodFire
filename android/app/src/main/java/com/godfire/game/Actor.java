@@ -24,6 +24,9 @@ public final class Actor {
     float cool = 1, react, think, detour, dir, strafe = 1;
     Actor target;
     float[] goal, lastSeen;
+    /** Perintah quick chat dari rekan: tuju titik ini selama order detik. */
+    float[] orderAt;
+    float order, chatWait;
     float memory;
 
     public int gun() { return w[cur] < 0 ? Data.PISTOL : w[cur]; }

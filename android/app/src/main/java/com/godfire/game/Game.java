@@ -220,6 +220,8 @@ public final class Game {
     private void startRound() {
         phase = BUY; phaseTime = BUY_TIME;
         clearWalls();
+        pings.clear();
+        for (Actor a : actors) a.order = 0;
         killcam = null; history.clear();
         effects.clear(); skillWait = 0;
         int[] side = {0, 0};
@@ -408,6 +410,7 @@ public final class Game {
         if (host) simulate(dt); else time += dt;
         local(dt);
         tickWalls(dt);
+        tickChat(dt);
         record(dt);
         skillWait = Math.max(0, skillWait - dt);
         for (Iterator<Effect> it = effects.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
@@ -478,6 +481,7 @@ public final class Game {
             boolean zoneDanger = mode == Data.BR && Math.hypot(a.x, a.z) > zoneR * .85f;
             boolean hurtBadly = a.hp < 25 + tier * 5;
             if (zoneDanger) a.goal = new float[]{0, 0};
+            else if (best == null && a.order > 0) a.goal = a.orderAt; // turuti quick chat rekan
             else if (best == null) {
                 Loot near = null; double ld = 18;
                 for (Loot l : loot) {
@@ -617,6 +621,55 @@ public final class Game {
         k.frames = new ArrayList<>(history); k.killer = killer; k.victim = self.id;
         killcam = k;
         history.clear();
+    }
+
+    // ---------- ping & quick chat ----------
+    public static final String[] CHATS = {"Musuh di sini!", "Butuh bantuan!", "Ayo maju!", "Bertahan di sini"};
+    public static final class Ping { public int actor, type; public float x, y, z, life = 6; }
+    public static final class Chat { public String text; public float life = 5; }
+    public final List<Ping> pings = new ArrayList<>();
+    public final Deque<Chat> chats = new ArrayDeque<>();
+    /** Titik yang dibidik; "bantuan" dan "bertahan" memakai posisi sendiri. */
+    public synchronized void quickChat(int type) {
+        if (!self.alive || self.chatWait > 0 || type < 0 || type >= CHATS.length) return;
+        float x = self.x, y = self.y, z = self.z;
+        if (type == 0 || type == 2) {
+            float eye = self.y + World.eye(self), cp = (float) Math.cos(self.pitch);
+            float[] o = {self.x, eye, self.z}, d = {(float) -Math.sin(self.yaw) * cp, (float) Math.sin(self.pitch), (float) -Math.cos(self.yaw) * cp};
+            float t = world.rayWall(o, d, 60);
+            if (d[1] < -.01f) t = Math.min(t, eye / -d[1]);
+            x = o[0] + d[0] * t; y = Math.max(0, o[1] + d[1] * t); z = o[2] + d[2] * t;
+        }
+        self.chatWait = 2;
+        if (host) sendChat(self, type, x, y, z);
+        else room.send(new Msg(Msg.CHAT).i(type).f(x, y, z));
+    }
+    /** Hanya host: bot satu tim ikut menuruti perintah. */
+    private void sendChat(Actor a, int type, float x, float y, float z) {
+        if (!a.alive || type < 0 || type >= CHATS.length || Float.isNaN(x + y + z) || Math.abs(x) > world.size || Math.abs(z) > world.size) return;
+        for (Actor b : actors) if (b != a && b.bot && b.alive && b.team == a.team && b.kind == 0) { b.orderAt = new float[]{x, z}; b.order = 8; }
+        Msg m = new Msg(Msg.CHAT_FX).i(a.id, type).f(x, y, z);
+        addChat(m);
+        if (room != null) room.send(m);
+    }
+    private void addChat(Msg m) {
+        if (m.i.length < 2 || m.f.length < 3 || m.i[0] < 0 || m.i[0] >= actors.size() || m.i[1] < 0 || m.i[1] >= CHATS.length) return;
+        Actor a = actors.get(m.i[0]);
+        if (a.team != self.team) return; // hanya untuk tim sendiri
+        for (Iterator<Ping> it = pings.iterator(); it.hasNext(); ) if (it.next().actor == a.id) it.remove();
+        Ping p = new Ping();
+        p.actor = a.id; p.type = m.i[1]; p.x = m.f[0]; p.y = m.f[1]; p.z = m.f[2];
+        pings.add(p);
+        Chat c = new Chat();
+        c.text = a.name + ": " + CHATS[p.type];
+        chats.addLast(c);
+        if (chats.size() > 4) chats.removeFirst();
+        if (a != self) fx.sound(3, .8f);
+    }
+    private void tickChat(float dt) {
+        for (Iterator<Ping> it = pings.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
+        for (Iterator<Chat> it = chats.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
+        for (Actor a : actors) { a.chatWait = Math.max(0, a.chatWait - dt); a.order = Math.max(0, a.order - dt); }
     }
 
     // ---------- spray ----------
@@ -932,6 +985,7 @@ public final class Game {
         } else if (m.type == Msg.PICK) takeLoot(a, m.i[0]);
         else if (m.type == Msg.HEAL) healActor(a);
         else if (m.type == Msg.SPRAY && m.f.length >= 5) { m.i = new int[]{a.id}; m.type = Msg.SPRAY_FX; m.to = ""; emit(m); }
+        else if (m.type == Msg.CHAT && m.f.length >= 3 && m.i.length >= 1 && a.chatWait <= 0) { a.chatWait = 1.5f; sendChat(a, m.i[0], m.f[0], m.f[1], m.f[2]); }
         else if (m.type == Msg.SKILL && m.f.length >= 2 && Math.hypot(m.f[0] - a.x, m.f[1] - a.z) < 8) castSkill(a, m.f[0], m.f[1]);
         else if (m.type == Msg.WALL && m.f.length >= 2 && Math.hypot(m.f[0] - a.x, m.f[1] - a.z) < 5) placeWall(a, m.f[0], m.f[1], m.i[0] == 1, m.i[1]);
         else if (m.type == Msg.BUY) buy(a, m.i[0]);
@@ -987,6 +1041,7 @@ public final class Game {
             case Msg.LOOT_DEL: for (Iterator<Loot> it = loot.iterator(); it.hasNext(); ) if (it.next().id == m.i[0]) it.remove(); break;
             case Msg.WALL_ADD: addWall(m); break;
             case Msg.SPRAY_FX: addSpray(m); return;
+            case Msg.CHAT_FX: addChat(m); return;
             case Msg.SKILL_FX: addEffect(m); break;
             case Msg.END: result = m; phase = DONE; break;
             default: break;
