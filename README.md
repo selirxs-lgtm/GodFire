@@ -7,6 +7,7 @@ Game tembak-tembakan 3D online: 4 vs 4, Battle Royale, bot, looting, rank, dan s
 Kalau HP bertanya, izinkan "Instal dari sumber tidak dikenal".
 
 ## Mode
+- **1 VS 1**: duel cepat, menang 3 ronde.
 - **4 vs 4**: siapa duluan menang **4 ronde** (tanpa seri). Tanpa looting. Tiap awal ronde ada toko 10 detik. Koin pertandingan bertambah (800, 1800, 2600, lalu 3400 per ronde), plus 300 per kill dan 500 kalau menang ronde.
 - **Battle Royale**: 16 pemain, looting senjata, zona mengecil.
 
@@ -17,6 +18,10 @@ Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipaka
 - Tombol lompat dan jongkok. Letak, ukuran, dan kejelasan tombol bisa diatur di Pengaturan > Atur HUD.
 - **Aim lengket**: bidikan menempel ke musuh saat menembak; geser ke atas untuk ke kepala.
 - Spin terpisah untuk senjata dan baju.
+- 30 senjata, dinding gloo, banyak skin senjata, baju, dan gloo wall.
+- Rank Bronze sampai Master, lalu Elit Master 1-10000 dengan logo.
+- Misi harian, hadiah login, emote di lobby, cuaca siang/senja/hujan malam.
+- **Custom Room**: buat atau gabung pakai kode, dengan atau tanpa bot.
 - Inventori: 1 pistol + 2 senjata. Ada rumah berpintu dan berjendela untuk berlindung.
 - **Main Online**: otomatis dicarikan room, slot kosong diisi bot setelah 20 detik.
 - **Main bareng teman**: mode dan kode room sama. Orang pertama jadi host.

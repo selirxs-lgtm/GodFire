@@ -310,3 +310,40 @@ def cloth(base, line, step, diag):
 for i, p in {16: cloth(0x4f8a5b, 0xdfe8da, 96, False), 17: cloth(0x8e1414, 0x2a0505, 64, True),
              18: cloth(0x1e4fd9, 0xffc107, 128, True), 19: cloth(0x25252d, 0x8b8b99, 48, False)}.items():
     p.resize((256, 256), Image.LANCZOS).save(OUT + f'pat_{i}.png')
+
+# ---------- skin senjata dan gloo wall tambahan ----------
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from skins_extra import *
+def scale(c, k): return tuple(int(min(255, max(0, v))) for v in rgb(c) * k)
+def mix_hex(c, k): r, g, b = scale(c, k); return r << 16 | g << 8 | b
+def variant(c, style):
+    dark, mid, light = mix_hex(c, .25), mix_hex(c, .6), mix_hex(c, 1.6)
+    if style == 0: return camo(c, mid, dark, light)
+    if style == 1: return digital([light, c, mid, dark])
+    if style == 2: return lines(dark, light, c, 6)
+    im = img(shade(mid if style != 4 else dark, fbm(M, 5), .7)); d = ImageDraw.Draw(im)
+    if style == 3:
+        for k in range(-M, M * 2, 90): d.polygon([(k, 0), (k + 36, 0), (k - M + 36, M), (k - M, M)], fill=scale(c, 1.25))
+    elif style == 4:
+        for _ in range(70):
+            x, y, r = random.randrange(M), random.randrange(M), random.randint(12, 46)
+            d.polygon([(x, y - r), (x + r * .6, y), (x, y + r), (x - r * .6, y)], fill=scale(c, random.uniform(.8, 1.7)), outline=scale(c, 1.9))
+    else:
+        for r in range(0, M + 96, 80):
+            for k in range(0, M + 96, 96): d.ellipse([k + (r // 80 % 2) * 48 - 52, r - 52, k + (r // 80 % 2) * 48 + 52, r + 52], outline=scale(c, 1.5), width=9)
+    return im
+def wall_mask():
+    m = Image.new('L', (W, H), 0); d = ImageDraw.Draw(m)
+    d.polygon([(130, 90), (200, 62), (270, 96), (340, 56), (420, 90), (505, 70), (515, 300), (125, 300)], fill=255)
+    d.line([(255, 120), (285, 190), (265, 270)], fill=0, width=6)
+    return m
+for k, (rc, color) in enumerate(list(zip(GUN_RARITY, GUN_COLOR)) + list(zip(WALL_RARITY, WALL_COLOR))):
+    i = 20 + k; pat = variant(color, k % 6).resize((M, M))
+    pat.resize((192, 192), Image.LANCZOS).save(OUT + f'pat_{i}.png')
+    base = background(RARITY[rc])
+    paint(base, rifle_mask() if k < len(GUN_COLOR) else wall_mask(), pat, color)
+    frame(base, RARITY[rc]).save(OUT + f'skin_{i}.png')
+# kartu diperkecil supaya APK tidak membengkak
+for i in range(20 + len(GUN_COLOR) + len(WALL_COLOR)):
+    f = OUT + f'skin_{i}.png'
+    if os.path.exists(f): Image.open(f).resize((320, 180), Image.LANCZOS).quantize(255).save(f)

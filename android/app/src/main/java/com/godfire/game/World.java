@@ -17,7 +17,14 @@ public final class World {
     private final List<float[]> spots = new ArrayList<>();
     /** Titik tengah tiap rumah. */
     public final List<float[]> houses = new ArrayList<>();
-    public static final int ROOF = 0x9e3b2f, FLOOR = 0x8a6a45;
+    public static final int ROOF = 0x9e3b2f, FLOOR = 0x8a6a45, GLOO = 0x010203;
+    /** Dinding gloo: sementara, bisa dipasang dan hilang saat pertandingan. */
+    public Box wall(float x, float z, boolean alongX) {
+        Box b = new Box(x, z, alongX ? 3 : .5f, alongX ? .5f : 3, 2.1f, GLOO, 0);
+        boxes.add(b); flat = null;
+        return b;
+    }
+    public void remove(Box b) { boxes.remove(b); flat = null; }
     private static final float R = .42f, H = 1.8f;
 
     public World(long seed, float size) {

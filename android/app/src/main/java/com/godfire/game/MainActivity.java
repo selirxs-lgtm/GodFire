@@ -72,7 +72,9 @@ public class MainActivity extends Activity {
         else if ("online".equals(demo)) playOnline();
         else if ("hud".equals(demo)) hudScreen();
         else if ("set".equals(demo)) settingsScreen();
-        else if ("baju".equals(demo)) { spinOutfit = true; spinScreen(); }
+        else if ("baju".equals(demo)) { spinTab = 1; spinScreen(); }
+        else if ("gloo".equals(demo)) { spinTab = 2; spinScreen(); }
+        else if ("misi".equals(demo)) missionScreen();
     }
 
     // ---------- komponen tampilan ----------
@@ -167,6 +169,8 @@ public class MainActivity extends Activity {
         leave();
         inMenu = true;
         applyMusicVolume();
+        int bonus = Daily.refresh(prefs);
+        if (bonus > 0) Toast.makeText(this, "Hadiah login hari ke-" + prefs.getInt("streak", 1) + ": +" + bonus + " gold", Toast.LENGTH_LONG).show();
         FrameLayout f = stage();
         int rp = prefs.getInt("rp", 0), tier = Data.rankIndex(rp);
 
@@ -179,11 +183,15 @@ public class MainActivity extends Activity {
         LinearLayout profile = panel(f, Gravity.TOP | Gravity.LEFT);
         profile.setBackground(shape(0xbb11131b, 0xffffb000, dp(12)));
         profile.setPadding(dp(12), dp(6), dp(12), dp(8));
-        text(profile, prefs.getString("name", "Player") + "  ✎", 16, Color.WHITE);
+        LinearLayout who = row(profile);
+        View badge = new View(this);
+        badge.setBackground(new Badge(rp));
+        who.addView(badge, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        text(who, prefs.getString("name", "Player") + "  ✎", 16, Color.WHITE);
         text(profile, Data.rankLabel(rp), 13, 0xffff8a3d);
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
-        bar.setProgress(tier == Data.RANKS.length - 1 ? 100 : rp % 100);
+        bar.setProgress(rp % 100);
         bar.getProgressDrawable().setTint(0xffff8a3d);
         profile.addView(bar, new LinearLayout.LayoutParams(dp(160), dp(8)));
         profile.setOnClickListener(v -> ask("Nama pemain", prefs.getString("name", ""), 14, n -> {
@@ -203,24 +211,36 @@ public class MainActivity extends Activity {
         logo.setShadowLayer(12, 0, 4, 0xff7a1d00);
 
         LinearLayout left = panel(f, Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        button(left, "MISI HARIAN", false, this::missionScreen).setMinimumWidth(dp(140));
         button(left, "SPIN & SKIN", false, this::spinScreen).setMinimumWidth(dp(140));
         button(left, "PENGATURAN", false, this::settingsScreen).setMinimumWidth(dp(140));
         button(left, "CUSTOM ROOM", false, this::customScreen).setMinimumWidth(dp(140));
 
         LinearLayout right = panel(f, Gravity.BOTTOM | Gravity.RIGHT);
         right.setGravity(Gravity.RIGHT);
+        modeCard(right, Data.DUEL, "1 VS 1", "Cepat, menang 3 ronde");
         modeCard(right, Data.TDM, "4 VS 4", "Menang 4 ronde");
         modeCard(right, Data.BR, "BATTLE ROYALE", "16 pemain, 1 juara");
         Button go = button(right, "MAIN GLOBAL", true, () -> { custom = false; playOnline(); });
         go.setTextSize(22);
         go.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
         go.getLayoutParams().width = dp(210);
-        go.getLayoutParams().height = dp(58);
+        go.getLayoutParams().height = dp(52);
+        android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(go,
+                android.animation.PropertyValuesHolder.ofFloat("scaleX", 1, 1.07f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1, 1.07f));
+        pulse.setDuration(650); pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE); pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        pulse.start();
         button(right, "LAWAN BOT", false, this::playBots).getLayoutParams().width = dp(210);
 
         LinearLayout info = panel(f, Gravity.BOTTOM | Gravity.LEFT);
-        text(info, "Level bot: " + Data.RANKS[tier], 11, 0xffffd9b0);
+        text(info, "Ketuk karakter = emote", 10, 0xffc8cede);
+        int chosen = prefs.getInt("bot", -1);
+        button(info, "Level bot: " + (chosen < 0 ? "Otomatis (" + botName(tier()) + ")" : botName(chosen)) + "  ▸", false, () -> {
+            prefs.edit().putInt("bot", chosen >= 6 ? -1 : chosen + 1).apply();
+            home();
+        });
     }
+    private static String botName(int t) { return t == 0 ? "Pemula" : Data.RANKS[t]; }
     private void modeCard(ViewGroup parent, int m, String name, String about) {
         boolean on = mode == m;
         LinearLayout card = new LinearLayout(this);
@@ -240,6 +260,7 @@ public class MainActivity extends Activity {
         inMenu = false;
         text(c, "CUSTOM ROOM", 24, 0xffffc107);
         LinearLayout modes = row(c);
+        button(modes, "1 VS 1", mode == Data.DUEL, () -> { mode = Data.DUEL; customScreen(); });
         button(modes, "4 VS 4", mode == Data.TDM, () -> { mode = Data.TDM; customScreen(); });
         button(modes, "BATTLE ROYALE", mode == Data.BR, () -> { mode = Data.BR; customScreen(); });
         EditText box = field(c, code, "Kode room", 8);
@@ -322,17 +343,33 @@ public class MainActivity extends Activity {
         immersive();
     }
 
+    // ---------- misi harian ----------
+    private void missionScreen() {
+        LinearLayout c = screen();
+        Daily.refresh(prefs);
+        text(c, "MISI HARIAN", 24, 0xffffc107);
+        text(c, "Login hari ke-" + prefs.getInt("streak", 1) + "  ·  Gold " + prefs.getInt("gold", 0), 14, 0xffffd54a);
+        for (int i = 0; i < Daily.GOAL.length; i++) {
+            int have = Math.min(Daily.GOAL[i], prefs.getInt("m" + i, 0));
+            boolean done = have >= Daily.GOAL[i];
+            text(c, (done ? "\u2714 " : "\u25cb ") + Daily.TEXT[i] + "   " + have + "/" + Daily.GOAL[i] + "   +" + Daily.GOLD[i] + " gold", 15, done ? 0xff7dffa0 : Color.WHITE);
+        }
+        text(c, "Misi berganti tiap hari. Gold masuk otomatis.", 12, 0xffaab2c5);
+        button(c, "Kembali", true, this::home);
+    }
+
     // ---------- spin & koleksi ----------
     private Set<String> owned() { return new HashSet<>(Arrays.asList(prefs.getString("owned", "").split(","))); }
     private int equipped(int kind) { return prefs.getInt("equip" + kind, -1); }
-    private boolean spinOutfit;
-    private boolean inTab(int skin) { return (Data.SKINS[skin].kind == Data.CHAR) == spinOutfit; }
+    private int spinTab; // 0 senjata, 1 baju, 2 gloo wall
+    private boolean inTab(int skin) { int k = Data.SKINS[skin].kind; return (k == Data.CHAR ? 1 : k == Data.WALL ? 2 : 0) == spinTab; }
     /** Gambar hadiah: baju diperagakan karakter 3D, lainnya kartu senjata. */
     private void spinScreen() {
         LinearLayout c = screen();
         LinearLayout tabs = row(c);
-        button(tabs, "SPIN SENJATA", !spinOutfit, () -> { spinOutfit = false; spinScreen(); });
-        button(tabs, "SPIN BAJU", spinOutfit, () -> { spinOutfit = true; spinScreen(); });
+        final boolean spinOutfit = spinTab == 1;
+        String[] names = {"SPIN SENJATA", "SPIN BAJU", "SPIN GLOO WALL"};
+        for (int t = 0; t < 3; t++) { final int tab = t; button(tabs, names[t], spinTab == t, () -> { spinTab = tab; spinScreen(); }); }
         TextView title = text(c, "Gold " + prefs.getInt("gold", 0), 20, 0xffffd54a);
         ImageView reel = null;
         AvatarView model = null;
@@ -342,7 +379,7 @@ public class MainActivity extends Activity {
         } else reel = picture(c, "splash", 256, 144);
         final ImageView card = reel;
         final AvatarView wearer = model;
-        TextView prizeName = text(c, spinOutfit ? "Putar untuk dapat baju" : "Putar untuk dapat skin senjata", 15, Color.WHITE);
+        TextView prizeName = text(c, spinOutfit ? "Putar untuk dapat baju" : spinTab == 2 ? "Putar untuk dapat gloo wall" : "Putar untuk dapat skin senjata", 15, Color.WHITE);
         LinearLayout buttons = row(c);
         TextView msg = text(c, "Peluang: Biasa 60% · Langka 28% · Epik 10% · Legenda 2%", 12, 0xffaab2c5);
         LinearLayout list = new LinearLayout(this);
@@ -434,7 +471,11 @@ public class MainActivity extends Activity {
     private String[] me(String netId) {
         return new String[]{prefs.getString("name", "Player"), String.valueOf(equipped(Data.GUN)), String.valueOf(equipped(Data.CHAR)), netId};
     }
-    private int tier() { return Data.rankIndex(prefs.getInt("rp", 0)); }
+    private int tier() {
+        int chosen = prefs.getInt("bot", -1);
+        if (chosen >= 0) return chosen;
+        return prefs.getInt("games", 0) < 3 ? 0 : Data.rankIndex(prefs.getInt("rp", 0)); // 3 game pertama lawan pemula
+    }
     private void playBots() {
         custom = false;
         leave();
@@ -453,9 +494,9 @@ public class MainActivity extends Activity {
         c.getLayoutParams().width = -1; // selebar layar supaya semua slot muat
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         boolean br = mode == Data.BR;
-        text(c, br ? "BATTLE ROYALE" : "4 VS 4", 24, 0xffffc107).setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+        text(c, Data.MODE_NAME[mode], 24, 0xffffc107).setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
         text(c, status, 14, Color.WHITE);
-        int slots = br ? 16 : 8, columns = br ? 8 : 4;
+        int slots = Data.players(mode), columns = br ? 8 : mode == Data.DUEL ? 2 : 4;
         LinearLayout line = null;
         for (int i = 0; i < slots; i++) {
             if (i % columns == 0) line = row(c);
@@ -472,7 +513,7 @@ public class MainActivity extends Activity {
             lp.setMargins(dp(3), dp(3), dp(3), dp(3));
             line.addView(card, lp);
         }
-        if (startNow != null && !br && (!custom || fillBots)) {
+        if (startNow != null && mode == Data.TDM && (!custom || fillBots)) {
             CheckBox box = new CheckBox(this);
             box.setText("Semua pemain satu tim"); box.setTextColor(Color.WHITE); box.setChecked(sameTeam);
             box.setOnCheckedChangeListener((v, on) -> sameTeam = on);
@@ -497,7 +538,11 @@ public class MainActivity extends Activity {
                 Msg hello = new Msg(Msg.HELLO).s(info[0]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]));
                 Room room1 = Room.find(wanted, roomCode, hello, !make, !join);
                 int got = wanted;
-                if (room1 == null) { got = 1 - wanted; room1 = Room.find(got, roomCode, hello, true, false); } // mungkin modenya beda
+                for (int other = 0; room1 == null && other < 3; other++) { // mungkin modenya beda
+                    if (other == wanted) continue;
+                    got = other;
+                    room1 = Room.find(got, roomCode, hello, true, false);
+                }
                 final Room found = room1;
                 final int foundMode = got;
                 ui.post(() -> {
@@ -515,7 +560,7 @@ public class MainActivity extends Activity {
     private void hostLobby(int my, String roomCode) {
         List<String[]> humans = new ArrayList<>();
         humans.add(me(""));
-        int capacity = mode == Data.BR ? 16 : 8;
+        int capacity = Data.players(mode);
         int[] ticks = {0};
         boolean[] started = {false};
         Runnable[] begin = new Runnable[1];
@@ -530,7 +575,7 @@ public class MainActivity extends Activity {
             boolean bots = !custom || fillBots;
             if (!bots && humans.size() < 2) { Toast.makeText(this, "Tanpa bot butuh minimal 2 pemain", Toast.LENGTH_SHORT).show(); return; }
             started[0] = true;
-            Game g = new Game(mode, random.nextInt(), humans, tier(), bots && sameTeam, room, bots);
+            Game g = new Game(mode, random.nextInt(), humans, tier(), bots && mode == Data.TDM && sameTeam, room, bots);
             for (int i = 1; i < humans.size(); i++) {
                 Msg m = g.startMsg(i);
                 m.to = humans.get(i)[3];
@@ -602,6 +647,7 @@ public class MainActivity extends Activity {
         g.autofire = prefs.getBoolean("autofire", true);
         g.assist = prefs.getBoolean("assist", true) ? prefs.getFloat("assist_power", .7f) : 0;
         g.fx = sfx;
+        g.wallSkin = equipped(Data.WALL);
         Renderer3D renderer = new Renderer3D(g);
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(2);
@@ -613,7 +659,9 @@ public class MainActivity extends Activity {
         GameLayer frame = new GameLayer(this);
         frame.fourFingers = () -> adminTap(frame, menu, allowed);
         frame.addView(gl);
-        frame.addView(new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit, prefs));
+        Hud hud = new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit, prefs);
+        hud.tutorial = prefs.getInt("games", 0) == 0;
+        frame.addView(hud);
         setContentView(frame);
         immersive();
         applyMusicVolume();
@@ -707,23 +755,30 @@ public class MainActivity extends Activity {
         Msg r = g.result;
         int me = g.self.id, n = g.actors.size();
         int winner = r.i[0], kills = r.i[3 + me * 3], deaths = r.i[4 + me * 3], place = r.i[5 + me * 3];
-        boolean tdm = g.mode == Data.TDM;
+        boolean tdm = g.mode != Data.BR, duel = g.mode == Data.DUEL;
         boolean win = tdm ? winner == g.self.team : place == 1;
         boolean draw = tdm && winner < 0;
         int gold = 0, rp;
-        if (win) { gold = (tdm ? 100 : 150) + kills * 5; rp = (tdm ? 25 : 40) + Math.min(10, kills * 2); }
+        if (win) { gold = (duel ? 40 : tdm ? 100 : 150) + kills * 5; rp = (duel ? 12 : tdm ? 25 : 40) + Math.min(10, kills * 2); }
         else if (draw) rp = 0;
         else if (!tdm && place > 0 && place <= 4) rp = 10 + Math.min(10, kills * 2);
-        else rp = -15 + Math.min(10, kills);
+        else rp = (duel ? -8 : -15) + Math.min(10, kills);
         int before = prefs.getInt("rp", 0), after = Math.max(0, before + rp);
         prefs.edit().putInt("rp", after).putInt("gold", prefs.getInt("gold", 0) + gold)
                 .putInt("games", prefs.getInt("games", 0) + 1).putInt("wins", prefs.getInt("wins", 0) + (win ? 1 : 0)).apply();
+        List<String> missions = Daily.record(prefs, g.mode, win, g.headshots);
         LinearLayout c = screen();
+        for (String done : missions) text(c, "Misi selesai: " + done, 14, 0xff7dffa0);
         text(c, win ? "KAMU MENANG!" : draw ? "SERI" : !tdm && place > 0 ? "Peringkat #" + place : "KALAH", 28, 0xffffb000);
         if (tdm) text(c, "Skor ronde " + r.i[1 + g.self.team] + " - " + r.i[2 - g.self.team], 16, Color.WHITE);
         text(c, "Kill " + kills + " · Mati " + deaths, 15, Color.WHITE);
         text(c, "+" + gold + " gold · " + (after - before >= 0 ? "+" : "") + (after - before) + " RP · " + Data.rankLabel(after), 15, 0xffffd54a);
-        if (Data.rankIndex(after) > Data.rankIndex(before)) text(c, "Naik ke " + Data.RANKS[Data.rankIndex(after)] + "!", 18, 0xffff8a3d);
+        if (!Data.rankName(after).equals(Data.rankName(before)) && after > before) {
+            View badge = new View(this);
+            badge.setBackground(new Badge(after));
+            c.addView(badge, new LinearLayout.LayoutParams(dp(72), dp(72)));
+            text(c, "Naik ke " + Data.rankName(after) + "!", 18, 0xffff8a3d);
+        }
         List<Actor> table = new ArrayList<>(g.actors);
         table.sort((a, b) -> r.i[3 + b.id * 3] - r.i[3 + a.id * 3]);
         LinearLayout columns = row(c);

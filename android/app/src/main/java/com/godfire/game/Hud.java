@@ -24,6 +24,9 @@ final class Hud extends View {
         if (b == null) images.put(name, b = Art.get(name));
         return b;
     }
+    private int shopTab = 2;
+    /** Petunjuk untuk pertandingan pertama. */
+    boolean tutorial;
     private final SharedPreferences prefs;
     private float alpha = 1;
     private float u = 1, knobX, knobY, stickX, stickY;
@@ -42,8 +45,9 @@ final class Hud extends View {
         float w = getWidth() / u;
         if (id.startsWith("buy")) {
             int k = Integer.parseInt(id.substring(3));
-            return r(w / 2 - 231 + (k % 3) * 156, 108 + (k / 3) * 68, 150, 64);
+            return r(w / 2 - 242 + (k % 5) * 97, 140 + (k / 5) * 68, 93, 64);
         }
+        if (id.startsWith("tab")) return r(w / 2 - 242 + (id.charAt(3) - '0') * 97, 108, 93, 26);
         RectF b = HudLayout.get(prefs, id, w);
         return r(b.left, b.top, b.width(), b.height());
     }
@@ -52,7 +56,10 @@ final class Hud extends View {
     private String hit(float x, float y) {
         if (!game.self.alive) return rect("quit").contains(x, y) ? "quit" : "watch";
         if (game.phase == Game.BUY && game.self.alive)
-            for (int k = 0; k < Data.SHOP.length; k++) if (rect("buy" + k).contains(x, y)) return "buy" + k;
+            {
+            for (int k = 0; k < Data.SHOP_TABS.length; k++) if (rect("tab" + k).contains(x, y)) return "tab" + k;
+            for (int k = 0; k < Data.shop(shopTab).length; k++) if (rect("buy" + k).contains(x, y)) return "buy" + k;
+        }
         for (String id : HudLayout.IDS) {
             if (id.equals("pick") && game.nearLoot() == null) continue;
             if (rect(id).contains(x, y)) return id;
@@ -81,7 +88,9 @@ final class Hud extends View {
                 else if (id.equals("pick")) game.pickup();
                 else if (id.startsWith("slot")) game.swap(id.charAt(4) - '0');
                 else if (id.equals("quit")) quit = true;
-                else game.requestBuy(Data.SHOP[id.charAt(3) - '0']);
+                else if (id.startsWith("tab")) shopTab = id.charAt(3) - '0';
+                else if (id.equals("gloo")) game.gloo();
+                else if (id.startsWith("buy")) game.requestBuy(Data.shop(shopTab)[id.charAt(3) - '0']);
                 touches.put(pid, t);
             } else if (action == MotionEvent.ACTION_MOVE) {
                 for (int i = 0; i < e.getPointerCount(); i++) {
@@ -166,11 +175,20 @@ final class Hud extends View {
             if (k.get(Cheats.VIS, 2)) text(c, (int) Math.hypot(a.x - s.x, a.z - s.z) + " m", x, feet[1] + 12 * u, 10, 0xffffd54a, Paint.Align.CENTER);
         }
     }
+    private void rain(Canvas c, float W, float H) {
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(0x55aaccff);
+        float t = (System.currentTimeMillis() % 100000) / 1000f;
+        for (int i = 0; i < 90; i++) {
+            float x = (i * 137.5f * u) % W, y = ((i * 91.7f + t * (520 + i % 7 * 40)) % 420 - 20) * u;
+            c.drawLine(x, y, x - 3 * u, y + 16 * u, p);
+        }
+    }
     private void paint(Canvas c) {
         float W = getWidth(), H = getHeight(), cx = W / 2, cy = H / 2;
         Actor s = game.self;
         int g = s.gun();
-        boolean scoped = game.ads && g == Data.SNIPER && s.alive;
+        boolean scoped = game.ads && Data.CLS[g] == Data.SNIPER && s.alive;
+        if (game.weather == 2) rain(c, W, H);
         if (scoped) {
             Path ring = new Path();
             ring.setFillType(Path.FillType.EVEN_ODD);
@@ -185,7 +203,7 @@ final class Hud extends View {
             c.drawArc(cx - 95 * u, cy - 95 * u, cx + 95 * u, cy + 95 * u, (float) Math.toDegrees(-game.hurtAngle) - 120, 60, false, p);
         }
         // nama teman satu tim
-        if (game.mode == Data.TDM) {
+        if (game.mode != Data.BR) {
             float[] v = new float[4];
             for (Actor a : game.actors) {
                 if (!a.alive || a == s || a.team != s.team) continue;
@@ -233,19 +251,24 @@ final class Hud extends View {
         c.restore();
 
         // info atas
-        int left = (int) Math.max(0, game.mode == Data.TDM ? game.phaseTime : Game.BR_TIME - game.time);
+        int left = (int) Math.max(0, game.mode != Data.BR ? game.phaseTime : Game.BR_TIME - game.time);
         String clock = left / 60 + ":" + (left % 60 < 10 ? "0" : "") + left % 60;
-        if (game.mode == Data.TDM) {
+        if (game.mode != Data.BR) {
             text(c, String.valueOf(game.score[s.team]), cx - 90 * u, 24 * u, 22, 0xff6db8ff, Paint.Align.CENTER);
             text(c, String.valueOf(game.score[1 - s.team]), cx + 90 * u, 24 * u, 22, 0xffff6b6b, Paint.Align.CENTER);
             text(c, "Ronde " + game.round + "  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
             int mine = 0, theirs = 0;
             for (Actor a : game.actors) if (a.alive) { if (a.team == s.team) mine++; else theirs++; }
-            text(c, mine + " hidup  vs  " + theirs + " hidup  ·  menang " + Data.WIN_ROUNDS + " ronde", cx, 38 * u, 11, Color.WHITE, Paint.Align.CENTER);
+            text(c, mine + " hidup  vs  " + theirs + " hidup  ·  menang " + Data.winRounds(game.mode) + " ronde", cx, 38 * u, 11, Color.WHITE, Paint.Align.CENTER);
         } else {
             int alive = 0; for (Actor a : game.actors) if (a.alive) alive++;
             text(c, "Sisa " + alive + "  ·  Kill " + s.kills + "  ·  " + clock, cx, 21 * u, 14, Color.WHITE, Paint.Align.CENTER);
             if (s.alive && Math.hypot(s.x, s.z) > game.zoneR) text(c, "MASUK ZONA!", cx, 40 * u, 16, 0xffff6b6b, Paint.Align.CENTER);
+        }
+        if (tutorial && s.alive && game.phase == Game.PLAY && game.time < 45) {
+            String[] tips = {"Geser KIRI layar untuk jalan, KANAN untuk melihat", "Tahan TEMBAK lalu geser ke atas untuk bidik kepala",
+                    "Ditembak? Tekan GLOO untuk pasang dinding", "Tombol bisa dipindah di Pengaturan > Atur HUD"};
+            text(c, tips[((int) game.time / 8) % tips.length], cx, H * .24f, 14, 0xff9fe8ff, Paint.Align.CENTER);
         }
         float fy = 50 * u;
         for (String line : game.feed) { text(c, line, W - 10 * u, fy, 11, Color.WHITE, Paint.Align.RIGHT); fy += 15 * u; }
@@ -270,6 +293,7 @@ final class Hud extends View {
         button(c, "crouch", s.crouch ? "BERDIRI" : "JONGKOK", s.crouch, 0x77141822, 29);
         button(c, "ads", "SCOPE", game.ads, 0x77141822, 29);
         button(c, "reload", "RELOAD", false, 0x77141822, 29);
+        button(c, "gloo", "GLOO " + s.gloo, false, 0x88106a9a, 29);
         button(c, "med", "", false, 0x77141822, 10);
         RectF med = rect("med");
         c.drawBitmap(image("medkit"), null, new RectF(med.left + med.width() * .14f, med.top + med.height() * .09f, med.left + med.width() * .79f, med.bottom - med.height() * .09f), p);
@@ -290,20 +314,26 @@ final class Hud extends View {
         fill(c, new RectF(hx, 376 * u, hx + 260 * u * Math.max(0, Math.min(100, s.hp)) / 100, 385 * u), 0xff4cd964, 3);
 
         if (game.phase == Game.BUY) {
-            fill(c, new RectF(cx - 243 * u, 50 * u, cx + 243 * u, 246 * u), 0xdd11131b, 14);
+            fill(c, new RectF(cx - 250 * u, 50 * u, cx + 250 * u, 282 * u), 0xee11131b, 14);
             text(c, game.banner + "  ·  TOKO (" + (int) Math.ceil(game.phaseTime) + " dtk)", cx, 74 * u, 16, 0xffff8a3d, Paint.Align.CENTER);
-            text(c, "Koin pertandingan: " + s.coins, cx, 98 * u, 15, 0xffffd54a, Paint.Align.CENTER);
-            for (int i = 0; i < Data.SHOP.length; i++) {
-                int item = Data.SHOP[i];
+            text(c, "Koin pertandingan: " + s.coins, cx, 96 * u, 14, 0xffffd54a, Paint.Align.CENTER);
+            for (int i = 0; i < Data.SHOP_TABS.length; i++) {
+                RectF r = rect("tab" + i);
+                fill(c, r, i == shopTab ? 0xffe2520a : 0xff2c3348, 8);
+                text(c, Data.SHOP_TABS[i], r.centerX(), r.centerY() + 4 * u, 11, Color.WHITE, Paint.Align.CENTER);
+            }
+            int[] items = Data.shop(shopTab);
+            for (int i = 0; i < items.length; i++) {
+                int item = items[i];
                 RectF r = rect("buy" + i);
                 boolean owned = s.w[1] == item || s.w[2] == item || (item == Data.ARMOR && s.armor >= 100);
                 boolean can = s.coins >= Data.PRICE[item] && !owned;
                 fill(c, r, owned ? 0xff1d5c2a : can ? 0xff2c3348 : 0xff1c1f29, 10);
                 p.setColor(Color.WHITE); p.setAlpha(can || owned ? 255 : 90);
-                c.drawBitmap(image("item_" + item), null, new RectF(r.centerX() - 35 * u, r.top + 2 * u, r.centerX() + 35 * u, r.top + 30 * u), p);
+                c.drawBitmap(image("item_" + (Data.isGun(item) ? Data.CLS[item] : item)), null, new RectF(r.centerX() - 35 * u, r.top + 2 * u, r.centerX() + 35 * u, r.top + 30 * u), p);
                 p.setAlpha(255);
-                text(c, Data.NAME[item], r.centerX(), r.top + 42 * u, 13, can || owned ? Color.WHITE : 0xff777777, Paint.Align.CENTER);
-                text(c, owned ? "DIMILIKI" : Data.PRICE[item] + " koin", r.centerX(), r.top + 57 * u, 11, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
+                text(c, Data.NAME[item], r.centerX(), r.top + 44 * u, 12, can || owned ? Color.WHITE : 0xff777777, Paint.Align.CENTER);
+                text(c, owned ? "DIMILIKI" : String.valueOf(Data.PRICE[item]), r.centerX(), r.top + 58 * u, 11, can ? 0xffffd54a : 0xff888888, Paint.Align.CENTER);
             }
         } else if (game.phase == Game.ROUND_OVER) {
             text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);

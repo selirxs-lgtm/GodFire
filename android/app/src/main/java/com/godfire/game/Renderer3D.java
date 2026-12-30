@@ -15,7 +15,9 @@ import javax.microedition.khronos.opengles.GL10;
 
 /** Menggambar dunia 3D dengan OpenGL ES 2.0. */
 final class Renderer3D implements GLSurfaceView.Renderer {
-    private static final float[] SKY = {.53f, .73f, .91f};
+    private static final float[][] SKY = {{.53f, .73f, .91f}, {.85f, .5f, .32f}, {.07f, .1f, .2f}};
+    private static final float[][] LIGHT = {{1, 1, 1}, {1.1f, .82f, .68f}, {.45f, .52f, .72f}};
+    private int uSky, uLight;
     private final Game game;
     /** Matriks view-projection terakhir, dipakai HUD untuk label nama. */
     final float[] viewProj = new float[16];
@@ -70,13 +72,14 @@ final class Renderer3D implements GLSurfaceView.Renderer {
                 + "vec3 p=aPos*uScale;vec3 a=abs(aNormal);vUv=a.y>0.5?p.xz:(a.x>0.5?vec2(p.z,-p.y):vec2(p.x,-p.y));"
                 + "vColor=aColor*(0.62+0.45*max(dot(n,vec3(0.37,0.84,0.39)),0.0));"
                 + "vFog=clamp((distance((uModel*vec4(aPos,1.0)).xyz,uEye)-45.0)/110.0,0.0,1.0);}";
-        String fs = "precision mediump float;uniform vec4 uTint;uniform sampler2D uTex;varying vec3 vColor;varying float vFog;varying vec2 vUv;uniform float uFog;"
-                + "void main(){gl_FragColor=vec4(mix(texture2D(uTex,vUv).rgb*vColor*uTint.rgb,vec3(0.53,0.73,0.91),vFog*uFog),uTint.a);}";
+        String fs = "precision mediump float;uniform vec4 uTint;uniform sampler2D uTex;varying vec3 vColor;varying float vFog;varying vec2 vUv;uniform float uFog;uniform vec3 uSky,uLight;"
+                + "void main(){gl_FragColor=vec4(mix(texture2D(uTex,vUv).rgb*vColor*uTint.rgb*uLight,uSky,vFog*uFog),uTint.a);}";
         program = GLES20.glCreateProgram();
         GLES20.glAttachShader(program, shader(GLES20.GL_VERTEX_SHADER, vs));
         GLES20.glAttachShader(program, shader(GLES20.GL_FRAGMENT_SHADER, fs));
         GLES20.glLinkProgram(program);
         uFog = GLES20.glGetUniformLocation(program, "uFog");
+        uSky = GLES20.glGetUniformLocation(program, "uSky"); uLight = GLES20.glGetUniformLocation(program, "uLight");
         uMvp = GLES20.glGetUniformLocation(program, "uMvp"); uModel = GLES20.glGetUniformLocation(program, "uModel");
         uEye = GLES20.glGetUniformLocation(program, "uEye"); uTint = GLES20.glGetUniformLocation(program, "uTint");
         aPos = GLES20.glGetAttribLocation(program, "aPos"); aNormal = GLES20.glGetAttribLocation(program, "aNormal");
@@ -102,7 +105,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
                         off = writeQuad(map, off, -w.size + i * cell, -w.size + k * cell, -w.size + (i + 1) * cell, -w.size + (k + 1) * cell, 0xffffffff);
             }
             else for (World.Box b : w.boxes) {
-                if (material(b.color) != mat) continue;
+                if (b.color == World.GLOO || material(b.color) != mat) continue;
                 // warna asli dicampur putih supaya teksturnya tetap terlihat
                 int c = mat == 1 && b.color == 0x6d597a ? 0xffb9a6d8 : mat == 2 && b.color == 0x4a5568 ? 0xff9aa6bd : b.color == World.ROOF ? 0xffd0604e : 0xffffffff;
                 off = writeBox(map, off, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, c);
@@ -207,16 +210,19 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     }
     private void gun(float[] m, int type, int skin) {
         float len = Data.LEN[type];
+        int cls = Data.CLS[type];
         part(m, skin, .09f, .13f, len, 0, 0, -len / 2);
         box(m, .05f, .05f, len * .5f, 0xff14171c, 0, .03f, -len * 1.2f);
         box(m, .07f, .18f, .1f, 0xff14171c, 0, -.13f, -.08f);
-        if (type != Data.PISTOL) part(m, skin, .08f, .1f, .25f, 0, -.02f, .12f);
-        if (type == Data.AR || type == Data.SMG) box(m, .06f, .2f, .1f, 0xff14171c, 0, -.14f, -len * .55f);
-        if (type == Data.SNIPER) box(m, .08f, .08f, .35f, 0xff111111, 0, .12f, -len * .45f);
+        if (cls != Data.PISTOL) part(m, skin, .08f, .1f, .25f, 0, -.02f, .12f);
+        if (cls == Data.AR || cls == Data.SMG) box(m, .06f, .2f, .1f, 0xff14171c, 0, -.14f, -len * .55f);
+        if (cls == Data.SHOTGUN) box(m, .07f, .07f, len * .6f, 0xff5a3a1a, 0, -.07f, -len * .75f);
+        if (cls == Data.SNIPER) box(m, .08f, .08f, .35f, 0xff111111, 0, .12f, -len * .45f);
     }
 
     @Override public void onDrawFrame(GL10 gl) {
-        GLES20.glClearColor(SKY[0], SKY[1], SKY[2], 1);
+        float[] sky = SKY[game.weather];
+        GLES20.glClearColor(sky[0], sky[1], sky[2], 1);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         synchronized (game) { draw(); }
     }
@@ -225,7 +231,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         float[] at = eye == self ? null : smooth.get(eye.id);
         eyeHeight += (World.eye(eye) - eyeHeight) * .3f;
         float ex = at == null ? eye.x : at[0], ey = (at == null ? eye.y : at[1]) + eyeHeight, ez = at == null ? eye.z : at[2];
-        float want = game.ads ? (self.gun() == Data.SNIPER ? 22 : 52) : game.cheats.get(Cheats.VIS, 8) ? 100 : 75;
+        float want = game.ads ? (Data.CLS[self.gun()] == Data.SNIPER ? 22 : 52) : game.cheats.get(Cheats.VIS, 8) ? 100 : 75;
         fov += (want - fov) * .25f;
         Matrix.perspectiveM(proj, 0, fov, (float) width / height, .05f, 400);
         Matrix.setIdentityM(view, 0);
@@ -235,6 +241,8 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
 
         GLES20.glUseProgram(program);
+        GLES20.glUniform3fv(uSky, 1, SKY[game.weather], 0);
+        GLES20.glUniform3fv(uLight, 1, LIGHT[game.weather], 0);
         GLES20.glUniform1f(uFog, game.cheats.get(Cheats.VIS, 9) ? 0 : 1);
         GLES20.glUniform3f(uEye, ex, ey, ez);
         GLES20.glUniform4f(uTint, 1, 1, 1, 1);
@@ -262,6 +270,16 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             else if (l.kind == Data.ARMOR) box(m, .6f, .65f, .25f, 0xff3fa9ff, 0, 0, 0);
             else gun(m, l.kind, -1);
         }
+        for (Game.Wall w : game.walls) {
+            World.Box b = w.box;
+            Matrix.setIdentityM(m, 0);
+            Matrix.translateM(m, 0, (b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
+            boolean skin = Data.patterned(w.skin);
+            if (skin) use(texture("pat_" + w.skin));
+            box(m, b.x1 - b.x0, b.y1, b.z1 - b.z0, skin ? 0xffffffff : 0xff9fe0ff, 0, b.y1 / 2, 0);
+            use(white);
+            box(m, b.x1 - b.x0 + .06f, .1f, b.z1 - b.z0 + .06f, 0xffffffff, 0, b.y1, 0);
+        }
         for (Actor a : game.actors) {
             float[] s = smooth.get(a.id);
             if (s == null || Math.hypot(a.x - s[0], a.z - s[2]) > 4) smooth.put(a.id, s = new float[]{a.x, a.y, a.z, 0});
@@ -269,7 +287,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             s[0] += dx; s[1] += (a.y - s[1]) * .35f; s[2] += dz;
             s[3] = Math.hypot(dx, dz) > .008 ? s[3] + .2f : 0;
             if (!a.alive || a == self || a == eye) continue; // kamera ada di kepala eye
-            boolean mate = game.mode == Data.TDM && a.team == self.team;
+            boolean mate = game.mode != Data.BR && a.team == self.team;
             int shirt = skinned(a.skinChar) ? 0xffffffff : mate ? 0xff2f6fed : 0xffd63a3a;
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
@@ -349,7 +367,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         }
 
         // senjata di tangan
-        if (eye.alive && !(self.alive && game.ads && self.gun() == Data.SNIPER)) {
+        if (eye.alive && !(self.alive && game.ads && Data.CLS[self.gun()] == Data.SNIPER)) {
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
             float[] keep = viewProj.clone();
             Matrix.perspectiveM(viewProj, 0, 70, (float) width / height, .05f, 10);

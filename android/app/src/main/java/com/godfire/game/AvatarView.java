@@ -9,12 +9,14 @@ import java.util.List;
 
 /** Karakter 3D pemain di lobby, lengkap dengan skin yang dipakai. Geser untuk memutar. */
 final class AvatarView extends View {
-    private static final class Box { float x, y, z, w, h, d; int color; Bitmap skin; }
+    private static final class Box { float x, y, z, w, h, d; int color; Bitmap skin; boolean gun; }
     private static final class Face { final float[] p = new float[8]; float depth, light; Box box; }
     private final List<Box> boxes = new ArrayList<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final long born = System.currentTimeMillis();
-    private float turn, lastX;
+    private float turn, lastX, downX;
+    private long emoteStart;
+    private int emote = -1;
 
     private final boolean still;
     private final int gunSkin;
@@ -56,10 +58,12 @@ final class AvatarView extends View {
         add(.49f, 1.22f, -.14f, .2f, .24f, .52f, shirt, outfit);
         add(.49f, 1.22f, -.45f, .17f, .2f, .14f, hand, null);
         // senjata di tangan kanan
+        int first = boxes.size();
         add(.49f, 1.33f, -.55f, .12f, .17f, .8f, gun, metal);
         add(.49f, 1.36f, -1.1f, .06f, .06f, .36f, 0xff14171c, null);
         add(.49f, 1.14f, -.68f, .08f, .24f, .12f, 0xff14171c, null);
         add(.49f, 1.47f, -.5f, .07f, .07f, .26f, 0xff14171c, null);
+        for (int i = first; i < boxes.size(); i++) boxes.get(i).gun = true;
     }
     private Bitmap pattern(int skin) {
         return Data.patterned(skin) ? Art.get("pat_" + skin) : null;
@@ -69,6 +73,10 @@ final class AvatarView extends View {
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (still) return false;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) downX = e.getX();
+        if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(e.getX() - downX) < 20) { // ketuk = emote
+            emote = (emote + 1) % 3; emoteStart = System.currentTimeMillis();
+        }
         if (e.getActionMasked() == MotionEvent.ACTION_MOVE) turn += (e.getX() - lastX) * .012f;
         lastX = e.getX();
         return true;
@@ -76,6 +84,13 @@ final class AvatarView extends View {
     @Override protected void onDraw(Canvas c) {
         float scale = getHeight() / 2.55f, cx = getWidth() / 2f, floor = getHeight() * .9f;
         float yaw = (float) Math.PI - .55f + turn + (still ? .1f : (float) Math.sin((System.currentTimeMillis() - born) / 1400.0) * .25f);
+        long now = System.currentTimeMillis();
+        float t = (now - emoteStart) / 1000f, hop = 0, sway = 0, twirl = 0;
+        if (!still && emoteStart > 0 && t < 2.4f) {
+            if (emote == 0) { sway = (float) Math.sin(t * 10) * .14f; hop = Math.abs((float) Math.sin(t * 10)) * .08f; } // joget
+            else if (emote == 1) { hop = Math.abs((float) Math.sin(t * 5.2f)) * .35f; yaw += t * 5.2f; } // lompat putar
+            else twirl = t * 14; // putar senjata
+        } else if (!still && (now - born) % 6000 > 4800) twirl = ((now - born) % 6000 - 4800) / 1200f * (float) Math.PI * 4;
         float cos = (float) Math.cos(yaw), sin = (float) Math.sin(yaw);
         paint.setShader(new RadialGradient(cx, floor, scale * .9f, new int[]{0xccffa022, 0x44ff5a00, 0}, null, Shader.TileMode.CLAMP));
         paint.setColorFilter(null);
@@ -94,7 +109,12 @@ final class AvatarView extends View {
                 for (int k = 0; k < 4; k++) {
                     int v = s[k == 2 ? 2 : k == 3 ? 3 : k];
                     float x = b.x + ((v & 1) - .5f) * b.w, y = b.y + (((v >> 1) & 1) - .5f) * b.h, z = b.z + (((v >> 2) & 1) - .5f) * b.d;
-                    if (b.y > .7f) y += breathe;
+                    if (b.gun && twirl != 0) { // berputar di genggaman
+                        float py = y - 1.25f, pz = z + .5f, c0 = (float) Math.cos(twirl), s0 = (float) Math.sin(twirl);
+                        y = 1.25f + py * c0 - pz * s0; z = -.5f + py * s0 + pz * c0;
+                    }
+                    if (b.y > .7f) { y += breathe; x += sway; }
+                    y += hop;
                     float rx = x * cos + z * sin, rz = -x * sin + z * cos;
                     float persp = 6f / (6f + rz);
                     f.p[k * 2] = cx + rx * scale * persp;

@@ -6,6 +6,7 @@ import java.io.*;
 public final class Msg {
     public static final int HELLO = 1, WELCOME = 2, BUSY = 3, LOBBY = 4, START = 5, BEACON = 6, LEAVE = 7,
             SNAP = 10, STATE = 11, SHOT = 12, HIT = 13, PICK = 14, HEAL = 15, BUY = 16,
+            WALL = 17, WALL_ADD = 28,
             HURT = 20, KILL = 21, LOOT_ADD = 22, LOOT_DEL = 23, GOT = 24, ROUND = 25, ROUND_END = 26, END = 27;
     public int type;
     public String from = "", to = "";
