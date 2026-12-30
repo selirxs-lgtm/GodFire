@@ -397,7 +397,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
 
         GLES20.glUseProgram(program);
-        GLES20.glUniform3fv(uSky, 1, sky, 0);
+        GLES20.glUniform3fv(uSky, 1, game.cheats.get(Cheats.VIS, Cheats.NIGHT) ? NIGHT_SKY : SKY[game.weather], 0);
         GLES20.glUniform3fv(uLight, 1, game.cheats.get(Cheats.VIS, Cheats.NIGHT) ? NIGHT_LIGHT : LIGHT[game.weather], 0);
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uRange"), fogStart, fogSpan);
         GLES20.glUniform1f(uFog, game.cheats.get(Cheats.VIS, 9) ? 0 : 1);
