@@ -69,14 +69,6 @@ final class Hud extends View {
     }
     private String hit(float x, float y) {
         if (!game.self.alive) return rect("quit").contains(x, y) ? "quit" : "watch";
-        if (emoteOpen) for (int n = 0; n < emotes.length; n++) {
-            RectF r = emoteRect(n);
-            Data.Skin e = Data.SKINS[emotes[n]];
-            fill(c, r, 0xee141a2c, 10);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * u); p.setColor(e.color);
-            c.drawRoundRect(r, 10 * u, 10 * u, p);
-            text(c, e.name, r.centerX(), r.centerY() + 4 * u, 12, Color.WHITE, Paint.Align.CENTER);
-        }
         if (chatOpen) for (int k = 0; k < Game.CHATS.length; k++) if (chatRect(k).contains(x, y)) return "say" + k;
         if (game.phase == Game.BUY && game.self.alive)
             {
@@ -472,6 +464,14 @@ final class Hud extends View {
             }
         } else if (game.phase == Game.ROUND_OVER) {
             text(c, game.banner, cx, H * .42f, 30, 0xffffd54a, Paint.Align.CENTER);
+        }
+        if (emoteOpen) for (int n = 0; n < emotes.length; n++) {
+            RectF r = emoteRect(n);
+            Data.Skin e = Data.SKINS[emotes[n]];
+            fill(c, r, 0xee141a2c, 10);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * u); p.setColor(e.color);
+            c.drawRoundRect(r, 10 * u, 10 * u, p);
+            text(c, e.name, r.centerX(), r.centerY() + 4 * u, 12, Color.WHITE, Paint.Align.CENTER);
         }
         if (chatOpen) for (int n = 0; n < Game.CHATS.length; n++) {
             fill(c, chatRect(n), 0xee1b2233, 8);
