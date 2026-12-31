@@ -42,6 +42,8 @@ Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipaka
 - Spin terpisah: rambut, topi, baju, celana, sepatu, wajah, tas, sarung tangan, gloo wall, pet.
 - Tiap senjata punya koleksi skin sendiri.
 - 16 emot yang bisa di-spin, dipakai di lobby dan saat main (kamera pindah melihat karaktermu).
+- Lobby simetris: satu tombol MODE, tombol MULAI di tengah, pilihan ONLINE/BOT.
+- Event: Tahun Baru, gold x2 (mode harian dan akhir pekan), misi mingguan berhadiah barang.
 - **Main Online**: otomatis dicarikan room, slot kosong diisi bot setelah 20 detik.
 - **Main bareng teman**: mode dan kode room sama. Orang pertama jadi host.
 - Geser kiri untuk jalan, kanan untuk melihat. Sensitivitas di Pengaturan.
