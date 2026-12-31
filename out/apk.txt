@@ -1,0 +1,18 @@
+Archive:  android/app/build/outputs/apk/release/app-release.apk
+ Length   Method    Size  Cmpr    Date    Time   CRC-32   Name
+--------  ------  ------- ---- ---------- ----- --------  ----
+      56  Defl:N       52   7% 1981-01-01 01:01 981abecf  META-INF/com/android/build/gradle/app-metadata.properties
+      46  Defl:N       48  -4% 1981-01-01 01:01 b8ff6554  META-INF/version-control-info.textproto
+  244856  Defl:N   129260  47% 1981-01-01 01:01 3925b21d  classes.dex
+  262440  Stored   262440   0% 1981-01-01 01:01 ffca4872  lib/arm64-v8a/libgodfire.so
+  190936  Stored   190936   0% 1981-01-01 01:01 e232c2e8  lib/armeabi-v7a/libgodfire.so
+ 6959715  Defl:N  6961840   0% 1981-01-01 01:01 b1fb8dfc  assets/godfire.dat
+    2996  Defl:N     1022  66% 1981-01-01 01:01 4638659b  AndroidManifest.xml
+ 1323044  Stored  1323044   0% 1981-01-01 01:01 14472dda  res/0C.wav
+   10742  Stored    10742   0% 1981-01-01 01:01 96b836b9  res/zs.png
+     732  Stored      732   0% 1981-01-01 01:01 f10cf714  resources.arsc
+--------          -------  ---                            -------
+ 8995563          8880116   1%                            10 files
+total 8700
+-rw-r--r-- 1 runner runner 8902952 Dec 31 03:03 app-release.apk
+-rw-r--r-- 1 runner runner     406 Dec 31 03:03 output-metadata.json
