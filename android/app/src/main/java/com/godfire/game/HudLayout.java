@@ -5,8 +5,8 @@ import android.graphics.RectF;
 
 /** Letak tombol HUD dalam satuan u (tinggi layar = 390u), bisa diatur pemain. */
 final class HudLayout {
-    static final String[] IDS = {"fire", "fire2", "jump", "crouch", "ads", "reload", "gloo", "skill", "spray", "chat", "med", "pick", "slot0", "slot1", "slot2", "quit"};
-    static final String[] LABELS = {"TEMBAK", "TEMBAK", "LOMPAT", "JONGKOK", "SCOPE", "RELOAD", "GLOO", "SKILL", "SPRAY", "CHAT", "MEDKIT", "AMBIL", "Pistol", "Senjata 1", "Senjata 2", "✕"};
+    static final String[] IDS = {"fire", "fire2", "jump", "crouch", "ads", "reload", "gloo", "skill", "spray", "chat", "emote", "med", "pick", "slot0", "slot1", "slot2", "quit"};
+    static final String[] LABELS = {"TEMBAK", "TEMBAK", "LOMPAT", "JONGKOK", "SCOPE", "RELOAD", "GLOO", "SKILL", "SPRAY", "CHAT", "EMOT", "MEDKIT", "AMBIL", "Pistol", "Senjata 1", "Senjata 2", "✕"};
 
     static RectF base(String id, float w) {
         switch (id) {
@@ -19,6 +19,7 @@ final class HudLayout {
             case "gloo": return r(w - 178, 150, 58, 58);
             case "skill": return r(w - 246, 150, 58, 58);
             case "chat": return r(142, 46, 44, 32);
+            case "emote": return r(192, 46, 44, 32);
             case "spray": return r(w / 2 - 192, 306, 54, 40);
             case "med": return r(w / 2 + 140, 338, 56, 44);
             case "pick": return r(w - 340, 196, 140, 44);

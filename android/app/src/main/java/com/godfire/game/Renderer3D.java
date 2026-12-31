@@ -75,6 +75,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     private static FloatBuffer buffer(int floats) { return ByteBuffer.allocateDirect(floats * 4).order(ByteOrder.nativeOrder()).asFloatBuffer(); }
 
     @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
+        moving = null; bodies.clear(); // konteks GL baru: buffer lama hilang
         String vs = "uniform mat4 uMvp,uModel;uniform vec3 uEye,uScale;uniform vec2 uRange;attribute vec3 aPos,aNormal,aColor;varying vec3 vColor;varying float vFog;varying vec2 vUv;"
                 + "void main(){gl_Position=uMvp*vec4(aPos,1.0);vec3 n=normalize(mat3(uModel)*aNormal);"
                 + "vec3 p=aPos*uScale;vec3 a=abs(aNormal);vUv=a.y>0.5?p.xz:(a.x>0.5?vec2(p.z,-p.y):vec2(p.x,-p.y));"
@@ -237,20 +238,39 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     /** Model karakter yang sudah dikirim ke GPU: {vbo, jumlah titik} untuk badan, kain, kaki kiri, kaki kanan. */
     private final Map<String, int[][]> bodies = new HashMap<>();
     private int[][] body(Actor a, boolean mate) {
-        String key = a.kind + ":" + a.skinChar + ":" + mate + ":" + a.crouch;
+        String key = a.kind + ":" + a.skinChar + ":" + mate + ":" + a.crouch + ":" + Arrays.toString(Arrays.copyOf(a.look, Data.PARTS));
         int[][] have = bodies.get(key);
         if (have != null) return have;
-        Body.Style style = new Body.Style();
-        int[] look = Data.outfit(a.skinChar);
-        style.pants = look[0]; style.hat = look[1]; style.accent = look[2];
+        Body.Model model3 = Body.build(style(a, mate));
+        have = new int[][]{upload(model3.upper), upload(model3.cloth), upload(model3.legL), upload(model3.legR)};
+        bodies.put(key, have);
+        return have;
+    }
+    private Body.Style style(Actor a, boolean mate) {
+        Body.Style style = a.kind < 2 ? Body.style(a.skinChar, a.look) : new Body.Style();
         style.team = mate ? 0x2f6fed : 0xd63a3a;
         style.shirt = skinned(a.skinChar) ? 0xffffff : style.team;
         style.zombie = a.kind >= 2 ? a.kind - 1 : 0;
         style.crouch = a.crouch && a.kind < 2;
-        Body.Model model3 = Body.build(style);
-        have = new int[][]{upload(model3.upper), upload(model3.cloth), upload(model3.legL), upload(model3.legR)};
-        bodies.put(key, have);
-        return have;
+        return style;
+    }
+    /** Badan yang sedang emot dibentuk ulang tiap frame ke empat buffer bersama. */
+    private int[] moving;
+    private int[][] posed(Actor a, boolean mate, Emote.Pose pose) {
+        if (moving == null) { moving = new int[4]; GLES20.glGenBuffers(4, moving, 0); }
+        Body.Style st = style(a, mate);
+        st.pose = pose; st.crouch = false;
+        Body.Model model = Body.build(st);
+        Body.Mesh[] mesh = {model.upper, model.cloth, model.legL, model.legR};
+        int[][] out = new int[4][];
+        for (int i = 0; i < 4; i++) {
+            FloatBuffer b = buffer(mesh[i].size);
+            b.put(mesh[i].v, 0, mesh[i].size).position(0);
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, moving[i]);
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, mesh[i].size * 4, b, GLES20.GL_DYNAMIC_DRAW);
+            out[i] = new int[]{moving[i], mesh[i].count()};
+        }
+        return out;
     }
     private int[] upload(Body.Mesh mesh) { return new int[]{vbo(Arrays.copyOf(mesh.v, mesh.size)), mesh.count()}; }
     private void part(int[] mesh, float[] at, boolean colored) {
@@ -260,17 +280,23 @@ final class Renderer3D implements GLSurfaceView.Renderer {
     }
     private final float[] leg = new float[16];
     /** m = posisi kaki karakter; swing = ayunan langkah dalam derajat. */
-    private void character(float[] m, Actor a, int[][] mesh, float swing, boolean colored) {
+    private void character(float[] m, Actor a, int[][] mesh, float swing, boolean colored, Emote.Pose pose) {
         GLES20.glUniform3f(uScale, 2.2f, 2.2f, 2.2f);
         for (int side = 0; side < 2; side++) {
             System.arraycopy(m, 0, leg, 0, 16);
             Matrix.translateM(leg, 0, 0, Body.HIP, 0);
-            Matrix.rotateM(leg, 0, side == 0 ? swing : -swing, 1, 0, 0);
+            float angle = pose == null ? (side == 0 ? swing : -swing)
+                    : (float) Math.toDegrees((pose.flip ? pose.lean : 0) + (side == 0 ? pose.legL : pose.legR));
+            Matrix.rotateM(leg, 0, angle, 1, 0, 0);
             Matrix.translateM(leg, 0, 0, -Body.HIP, 0);
             part(mesh[2 + side], leg, colored);
         }
         System.arraycopy(m, 0, leg, 0, 16);
-        if (a.crouch && a.kind < 2) Matrix.translateM(leg, 0, 0, -.42f, 0);
+        if (pose != null) {
+            Matrix.translateM(leg, 0, 0, Body.HIP, 0);
+            Matrix.rotateM(leg, 0, (float) Math.toDegrees(pose.lean), 1, 0, 0);
+            Matrix.translateM(leg, 0, 0, -Body.HIP, 0);
+        } else if (a.crouch && a.kind < 2) Matrix.translateM(leg, 0, 0, -.42f, 0);
         part(mesh[0], leg, colored);
         boolean cloth = colored && a.kind < 2 && skinned(a.skinChar);
         if (cloth) use(texture("pat_" + a.skinChar));
@@ -390,6 +416,13 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             yaw = (float) Math.atan2(-dx, -dz);
             pitch = (float) Math.atan2(past[v + 1] + 1 - ey, Math.hypot(dx, dz) + .01f);
         }
+        boolean dancing = past == null && eye == self && self.alive && self.emote >= 0;
+        if (dancing) { // kamera mundur ke depan karakter, tidak menembus tembok
+            float fx = -(float) Math.sin(yaw), fz = -(float) Math.cos(yaw), far = .9f;
+            while (far < 3.6f && !game.world.blocked(self.x + fx * (far + .3f), self.y + .6f, self.z + fz * (far + .3f))) far += .2f;
+            ex = self.x + fx * far; ez = self.z + fz * far; ey = self.y + 1.55f;
+            yaw += (float) Math.PI; pitch = -.14f;
+        }
         Matrix.setIdentityM(view, 0);
         Matrix.rotateM(view, 0, (float) Math.toDegrees(-pitch), 1, 0, 0);
         Matrix.rotateM(view, 0, (float) Math.toDegrees(-yaw), 0, 1, 0);
@@ -449,28 +482,33 @@ final class Renderer3D implements GLSurfaceView.Renderer {
                 if (past[k + 4] == 0 || a.id == cam.killer) continue;
                 s = new float[]{past[k], past[k + 1], past[k + 2], 0};
                 facing = past[k + 3];
-            } else if (a.skinPet >= 0 && a.alive) pet(m, a, s);
-            if (past == null && (!a.alive || a == self || a == eye)) continue; // kamera ada di kepala eye
+            } else if (a.skinPet >= 0 && a.alive && !(dancing && a == self)) pet(m, a, s);
+            if (past == null && (!a.alive || (!(dancing && a == self) && (a == self || a == eye)))) continue; // kamera ada di kepala eye
             boolean mate = game.mode != Data.BR && a.team == self.team;
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, s[0], s[1], s[2]);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(facing), 0, 1, 0);
             Matrix.scaleM(m, 0, a.scale, a.scale, a.scale);
-            int[][] mesh = body(a, mate);
+            Emote.Pose pose = past == null && a.emote >= 0 && a.kind < 2 ? Emote.pose(Data.SKINS[a.emote].style, a.emoteTime) : null;
+            if (pose != null) {
+                Matrix.translateM(m, 0, pose.sway, pose.lift, 0);
+                Matrix.rotateM(m, 0, (float) Math.toDegrees(pose.yaw), 0, 1, 0);
+            }
+            int[][] mesh = pose == null ? body(a, mate) : posed(a, mate, pose);
             float swing = a.crouch ? 0 : (float) Math.sin(s[3]) * 32;
             if (a.kind < 2 && game.cheats.get(Cheats.VIS, 7) && a.team != self.team) { // terlihat menembus tembok
                 GLES20.glDisable(GLES20.GL_DEPTH_TEST);
                 GLES20.glVertexAttrib3f(aColor, 0, 1, .4f);
-                character(m, a, mesh, swing, false);
+                character(m, a, mesh, swing, false, pose);
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             }
-            character(m, a, mesh, swing, true);
+            character(m, a, mesh, swing, true, pose);
             bind(cubeVbo, false);
-            if (a.kind >= 2) continue;
+            if (a.kind >= 2 || pose != null) continue;
             if (a.crouch) Matrix.translateM(m, 0, 0, -.42f, 0);
             Matrix.translateM(m, 0, .34f, 1.2f, -.4f);
             Matrix.rotateM(m, 0, (float) Math.toDegrees(a.pitch), 1, 0, 0);
-            gun(m, a.gun(), a.skinGun);
+            gun(m, a.gun(), a.gunSkin(a.gun()));
         }
 
         GLES20.glDisableVertexAttribArray(aNormal);
@@ -507,7 +545,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
         sprays();
 
         // senjata di tangan
-        if (past == null && eye.alive && !(self.alive && game.ads && Data.CLS[self.gun()] == Data.SNIPER)) {
+        if (past == null && !dancing && eye.alive && !(self.alive && game.ads && Data.CLS[self.gun()] == Data.SNIPER)) {
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
             float[] keep = viewProj.clone();
             Matrix.perspectiveM(viewProj, 0, 70, (float) width / height, .05f, 10);
@@ -517,7 +555,7 @@ final class Renderer3D implements GLSurfaceView.Renderer {
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, game.ads ? 0 : .24f, (game.ads ? -.16f : -.24f) - (reloading ? .18f : 0), -.42f + game.kick * .08f);
             Matrix.rotateM(m, 0, game.kick * 7 - (reloading ? 35 : 0), 1, 0, 0);
-            gun(m, eye.gun(), eye.skinGun);
+            gun(m, eye.gun(), eye.gunSkin(eye.gun()));
             System.arraycopy(keep, 0, viewProj, 0, 16);
         }
     }

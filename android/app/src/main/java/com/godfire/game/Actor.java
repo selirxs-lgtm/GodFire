@@ -5,6 +5,12 @@ public final class Actor {
     public boolean noclip;
     public int id, team, skinGun = -1, skinChar = -1, skinPet = -1;
     public String name;
+    /** Bagian badan (Data.PARTS) lalu skin tiap senjata. */
+    public int[] look = Data.emptyLook();
+    /** Emot yang sedang diperagakan (-1 = tidak) dan sudah berapa detik. */
+    public int emote = -1;
+    public float emoteTime;
+    public int gunSkin(int gun) { int s = gun >= 0 && gun < Data.GUNS ? look[Data.PARTS + gun] : -1; return s >= 0 ? s : skinGun; }
     public boolean bot, alive = true, ground, crouch;
     public float x, y, z, vy, yaw, pitch, hp = 100, armor, safe;
     public int kills, deaths, place, coins, meds = 1, cur, gloo = 3;

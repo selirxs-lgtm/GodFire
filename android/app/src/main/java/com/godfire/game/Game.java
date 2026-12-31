@@ -134,8 +134,10 @@ public final class Game {
                 String[] h = humans.get(i);
                 a.name = h[0]; a.skinGun = Integer.parseInt(h[1]); a.skinChar = Integer.parseInt(h[2]);
                 if (h.length > 4) a.skinPet = Integer.parseInt(h[4]);
+                if (h.length > 5) a.look = Data.decodeLook(h[5]);
                 if (!h[3].isEmpty()) remote.put(h[3], a);
             }
+            if (a.bot) dressBot(a);
             a.team = mode == Data.BR ? i : mode == Data.ZOMBIE || (!a.bot && sameTeam) ? 0 : count[0] <= count[1] ? 0 : 1;
             if (mode != Data.BR) count[a.team]++;
             actors.add(a);
@@ -161,6 +163,36 @@ public final class Game {
         } else startRound();
     }
 
+    /** Bot kadang memakai rambut, topi, dan lainnya supaya tidak seragam. */
+    private void dressBot(Actor a) {
+        for (int part = 0; part < Data.PARTS; part++) {
+            if (rnd.nextFloat() > .35f) continue;
+            List<Integer> pool = new ArrayList<>();
+            for (int i = 0; i < Data.SKINS.length; i++) if (Data.SKINS[i].kind == Data.HAIR + part && Data.SKINS[i].rarity < 3) pool.add(i);
+            a.look[part] = pool.get(rnd.nextInt(pool.size()));
+        }
+    }
+    // ---------- emot ----------
+    /** Mulai emot (atau -1 untuk berhenti). */
+    public synchronized void emote(int skin) {
+        if (skin >= 0 && (!self.alive || !Data.isKind(skin, Data.EMOTE))) return;
+        setEmote(self, skin);
+        if (skin >= 0) { fire = false; ads = false; }
+        if (room == null) return;
+        if (host) room.send(new Msg(Msg.EMOTE_FX).i(self.id, skin));
+        else room.send(new Msg(Msg.EMOTE).i(skin));
+    }
+    private void setEmote(Actor a, int skin) { a.emote = Data.isKind(skin, Data.EMOTE) ? skin : -1; a.emoteTime = 0; }
+    private void tickEmotes(float dt) {
+        if (self.emote >= 0 && (!self.alive || fire || jump || moveX != 0 || moveY != 0)) emote(-1); // bergerak = batal
+        for (Actor a : actors) {
+            if (a.emote < 0) continue;
+            a.emoteTime += dt;
+            if (a.emoteTime > EMOTE_TIME || !a.alive) a.emote = -1;
+        }
+    }
+    public static final float EMOTE_TIME = 4;
+
     /** Klien, dari pesan START. */
     public Game(Msg start, Room room) {
         this.room = room; this.host = false; this.tier = 0;
@@ -173,6 +205,7 @@ public final class Game {
             a.id = i; a.name = start.s[i];
             a.kind = Actor.kindOf(a.name); shape(a, 1); a.hp = a.maxHp; arm(a); if (a.kind > 0) a.alive = false;
             a.team = start.i[k++]; a.skinGun = start.i[k++]; a.skinChar = start.i[k++]; a.skinPet = start.i[k++];
+            a.look = Data.cleanLook(start.i, k); k += Data.LOOK;
             a.x = start.f[f++]; a.z = start.f[f++]; a.yaw = start.f[f++];
             actors.add(a);
         }
@@ -190,6 +223,7 @@ public final class Game {
         for (Actor a : actors) {
             names[a.id] = a.name;
             Collections.addAll(ints, a.team, a.skinGun, a.skinChar, a.skinPet);
+            for (int v : a.look) ints.add(v);
             Collections.addAll(floats, a.x, a.z, a.yaw);
         }
         for (Loot l : loot) { Collections.addAll(ints, l.id, l.kind); Collections.addAll(floats, l.x, l.z); }
@@ -431,6 +465,7 @@ public final class Game {
         for (Iterator<Effect> it = effects.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
         for (Iterator<Tracer> it = tracers.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove();
         toastTime -= dt; hurt = Math.max(0, hurt - dt); hitMark = Math.max(0, hitMark - dt);
+        tickEmotes(dt);
         for (Iterator<Pop> it = pops.iterator(); it.hasNext(); ) if ((it.next().life -= dt) <= 0) it.remove(); kick = Math.max(0, kick - dt * 6);
         if (room != null && (netTimer -= dt) <= 0) {
             netTimer = .08f;
@@ -998,7 +1033,7 @@ public final class Game {
         if (phase != PLAY) return;
         Actor bot = aimbot();
         if (bot == null) aimAssist(dt); else lock = bot;
-        boolean auto = (autofire && aimingAtEnemy()) || (on(Cheats.AIM, 8) && (bot != null || aimingAtEnemy()));
+        boolean auto = self.emote < 0 && ((autofire && aimingAtEnemy()) || (on(Cheats.AIM, 8) && (bot != null || aimingAtEnemy())));
         if ((fire || auto) && cool <= 0 && reload <= 0) {
             shoot();
             int g = self.gun();
@@ -1049,7 +1084,10 @@ public final class Game {
             for (int n = 0; n < Math.min(m.i[3], Data.PELLETS[g]); n++) damage(a, actors.get(m.i[0]), Data.hit(g, m.i[2]), m.i[2] == Data.HEAD);
         } else if (m.type == Msg.PICK) takeLoot(a, m.i[0]);
         else if (m.type == Msg.HEAL) healActor(a);
-        else if (m.type == Msg.SPRAY && m.f.length >= 5) { m.i = new int[]{a.id}; m.type = Msg.SPRAY_FX; m.to = ""; emit(m); }
+        else if (m.type == Msg.EMOTE && a.alive && m.i.length >= 1) {
+            setEmote(a, m.i[0]);
+            room.send(new Msg(Msg.EMOTE_FX).i(a.id, a.emote));
+        } else if (m.type == Msg.SPRAY && m.f.length >= 5) { m.i = new int[]{a.id}; m.type = Msg.SPRAY_FX; m.to = ""; emit(m); }
         else if (m.type == Msg.CHAT && m.f.length >= 3 && m.i.length >= 1 && a.chatWait <= 0) { a.chatWait = 1.5f; sendChat(a, m.i[0], m.f[0], m.f[1], m.f[2]); }
         else if (m.type == Msg.SKILL && m.f.length >= 2 && Math.hypot(m.f[0] - a.x, m.f[1] - a.z) < 8) castSkill(a, m.f[0], m.f[1]);
         else if (m.type == Msg.WALL && m.f.length >= 2 && Math.hypot(m.f[0] - a.x, m.f[1] - a.z) < 5) placeWall(a, m.f[0], m.f[1], m.i[0] == 1, m.i[1]);
@@ -1106,6 +1144,7 @@ public final class Game {
             case Msg.LOOT_DEL: for (Iterator<Loot> it = loot.iterator(); it.hasNext(); ) if (it.next().id == m.i[0]) it.remove(); break;
             case Msg.WALL_ADD: addWall(m); break;
             case Msg.SPRAY_FX: addSpray(m); return;
+            case Msg.EMOTE_FX: if (m.i[0] != self.id) setEmote(actors.get(m.i[0]), m.i[1]); return;
             case Msg.CHAT_FX: addChat(m); return;
             case Msg.SKILL_FX: addEffect(m); break;
             case Msg.END: result = m; phase = DONE; break;

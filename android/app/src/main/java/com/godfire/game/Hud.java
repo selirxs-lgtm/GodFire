@@ -54,6 +54,9 @@ final class Hud extends View {
     private RectF r(float x, float y, float w, float h) { return new RectF(x * u, y * u, (x + w) * u, (y + h) * u); }
 
     private boolean chatOpen;
+    private boolean emoteOpen;
+    /** Emot milik pemain, diisi MainActivity. */
+    int[] emotes = Data.freeEmotes();
     private RectF chatRect(int k) {
         RectF b = rect("chat");
         float w = 132 * u, h = 30 * u, step = 34 * u, col = w + 4 * u;
@@ -66,12 +69,21 @@ final class Hud extends View {
     }
     private String hit(float x, float y) {
         if (!game.self.alive) return rect("quit").contains(x, y) ? "quit" : "watch";
+        if (emoteOpen) for (int n = 0; n < emotes.length; n++) {
+            RectF r = emoteRect(n);
+            Data.Skin e = Data.SKINS[emotes[n]];
+            fill(c, r, 0xee141a2c, 10);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * u); p.setColor(e.color);
+            c.drawRoundRect(r, 10 * u, 10 * u, p);
+            text(c, e.name, r.centerX(), r.centerY() + 4 * u, 12, Color.WHITE, Paint.Align.CENTER);
+        }
         if (chatOpen) for (int k = 0; k < Game.CHATS.length; k++) if (chatRect(k).contains(x, y)) return "say" + k;
         if (game.phase == Game.BUY && game.self.alive)
             {
             for (int k = 0; k < Data.SHOP_TABS.length; k++) if (rect("tab" + k).contains(x, y)) return "tab" + k;
             for (int k = 0; k < Data.shop(shopTab).length; k++) if (rect("buy" + k).contains(x, y)) return "buy" + k;
         }
+        if (emoteOpen) for (int k = 0; k < emotes.length; k++) if (emoteRect(k).contains(x, y)) return "emo" + k;
         for (String id : HudLayout.IDS) {
             if (id.equals("pick") && game.nearLoot() == null) continue;
             if (rect(id).contains(x, y)) return id;
@@ -104,7 +116,9 @@ final class Hud extends View {
                 else if (id.equals("gloo")) game.gloo();
                 else if (id.equals("skill")) game.useSkill();
                 else if (id.equals("spray")) game.spray();
-                else if (id.equals("chat")) chatOpen = !chatOpen;
+                else if (id.equals("chat")) { chatOpen = !chatOpen; emoteOpen = false; }
+                else if (id.equals("emote")) { emoteOpen = !emoteOpen; chatOpen = false; }
+                else if (id.startsWith("emo")) { game.emote(emotes[Integer.parseInt(id.substring(3))]); emoteOpen = false; }
                 else if (id.startsWith("say")) { game.quickChat(Integer.parseInt(id.substring(3))); chatOpen = false; }
                 else if (id.startsWith("buy")) game.requestBuy(Data.shop(shopTab)[id.charAt(3) - '0']);
                 touches.put(pid, t);
@@ -243,6 +257,14 @@ final class Hud extends View {
             }
         }
     }
+    /** Kisi emot di tengah layar, empat kolom. */
+    private RectF emoteRect(int k) {
+        float w = 108 * u, h = 40 * u, gap = 6 * u;
+        int cols = 4, rows = (emotes.length + cols - 1) / cols;
+        float x = getWidth() / 2f - (cols * w + (cols - 1) * gap) / 2 + (k % cols) * (w + gap);
+        float y = getHeight() / 2f - (rows * h + (rows - 1) * gap) / 2 + (k / cols) * (h + gap);
+        return new RectF(x, y, x + w, y + h);
+    }
     private void rain(Canvas c, float W, float H) {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(u); p.setColor(0x55aaccff);
         float t = (System.currentTimeMillis() % 100000) / 1000f;
@@ -292,7 +314,7 @@ final class Hud extends View {
             text(c, n, x, y, size, alpha << 24 | (d.head ? 0xff4040 : 0xffe066), Paint.Align.CENTER);
         }
         cheatOverlay(c, s);
-        if (!scoped && s.alive) {
+        if (!scoped && s.alive && s.emote < 0) {
             if (game.locked() != null) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * u); p.setColor(0xccff3030); c.drawCircle(cx, cy, 14 * u, p);
             }
@@ -405,6 +427,7 @@ final class Hud extends View {
         button(c, "skill", game.skillWait > 0 ? String.valueOf((int) Math.ceil(game.skillWait)) : Data.SKILL_NAME[Data.skill(s.skinChar)], false, game.skillWait > 0 ? 0x77141822 : 0xaa8a5a00, 29);
         button(c, "spray", "SPRAY", false, 0x77141822, 10);
         button(c, "chat", "CHAT", chatOpen, 0x77141822, 8);
+        button(c, "emote", "EMOT", emoteOpen, 0x77141822, 8);
         button(c, "gloo", "GLOO " + s.gloo, false, 0x88106a9a, 29);
         button(c, "med", "", false, 0x77141822, 10);
         RectF med = rect("med");

@@ -76,11 +76,16 @@ public final class Data {
     public static final String[] RARITY = {"Biasa", "Langka", "Epik", "Legenda"};
     public static final int[] RARITY_WEIGHT = {60, 28, 10, 2};
     public static final int[] RARITY_COLOR = {0xff9aa4b2, 0xff3fa9ff, 0xffc061ff, 0xffffb000};
-    public static final int GUN = 0, CHAR = 1, CROSS = 2, WALL = 3, PET = 4;
+    public static final int GUN = 0, CHAR = 1, CROSS = 2, WALL = 3, PET = 4, HAIR = 5, HAT = 6, PANTS = 7, SHOES = 8, FACE = 9, BAG = 10, GLOVES = 11, EMOTE = 12;
+    /** Bagian badan yang di-spin terpisah (HAIR..GLOVES), dan emot gratis untuk semua pemain. */
+    public static final int PARTS = 7, LOOK = PARTS + GUNS;
+    public static final String[] KIND_NAME = {"SENJATA", "BAJU", "CROSSHAIR", "GLOO WALL", "PET", "RAMBUT", "TOPI", "CELANA", "SEPATU", "WAJAH", "TAS", "SARUNG", "EMOTE"};
     public static final int SNIPER_ONLY = 1, DOUBLE_HP = 2, LOW_GRAVITY = 4;
     public static final class Skin {
-        public final int kind, rarity, color; public final String name;
-        Skin(int kind, String name, int rarity, int color) { this.kind = kind; this.name = name; this.rarity = rarity; this.color = 0xff000000 | color; }
+        public final int kind, rarity, color, style; public final String name;
+        Skin(int kind, String name, int rarity, int color) { this(kind, name, rarity, color, 0); }
+        /** style: bentuk (model rambut, topi, tas, gerakan emot, dst). */
+        Skin(int kind, String name, int rarity, int color, int style) { this.kind = kind; this.name = name; this.rarity = rarity; this.color = 0xff000000 | color; this.style = style; }
     }
     public static final Skin[] SKINS = {
         new Skin(GUN, "Senjata Hutan", 0, 0x3f7d3a), new Skin(GUN, "Senjata Gurun", 0, 0xc2a366), new Skin(GUN, "Senjata Salju", 0, 0xe8eef5),
@@ -135,6 +140,79 @@ public final class Data {
         new Skin(WALL, "Gloo GODFIRE", 3, 0xff6f00),
         new Skin(PET, "Anjing Mafia", 0, 0xc68642), new Skin(PET, "Kucing Bos", 1, 0x9e9e9e),
         new Skin(PET, "Gagak Hitam", 2, 0x35354a), new Skin(PET, "Naga Kecil", 3, 0xff5722),
+        new Skin(HAIR, "Rambut Cepak", 0, 0x2b1a12, 0),
+        new Skin(HAIR, "Rambut Jabrik", 0, 0x3a2414, 1),
+        new Skin(HAIR, "Poni Panjang", 0, 0x5a3a1e, 4),
+        new Skin(HAIR, "Kuncir Kuda", 1, 0x1c1c22, 3),
+        new Skin(HAIR, "Sanggul", 1, 0x6b3f22, 6),
+        new Skin(HAIR, "Mohawk Merah", 1, 0xd63030, 2),
+        new Skin(HAIR, "Kribo", 2, 0x241610, 5),
+        new Skin(HAIR, "Jabrik Biru", 2, 0x29b6f6, 1),
+        new Skin(HAIR, "Kuncir Pink", 2, 0xff6fb5, 3),
+        new Skin(HAIR, "Mohawk Emas", 3, 0xffc400, 2),
+        new Skin(HAIR, "Rambut Perak Dewa", 3, 0xe8eef8, 4),
+        new Skin(HAT, "Topi Bisbol", 0, 0x2f6fed, 0),
+        new Skin(HAT, "Kupluk", 0, 0x7a7f8c, 6),
+        new Skin(HAT, "Ikat Kepala", 0, 0xd63030, 2),
+        new Skin(HAT, "Helm Tempur", 1, 0x55703a, 1),
+        new Skin(HAT, "Tudung Ninja", 1, 0x20232c, 3),
+        new Skin(HAT, "Fedora Bos", 2, 0x17171c, 4),
+        new Skin(HAT, "Tanduk Iblis", 2, 0xb71c1c, 7),
+        new Skin(HAT, "Helm Perak", 2, 0xb8c4d4, 1),
+        new Skin(HAT, "Mahkota Emas", 3, 0xffc107, 5),
+        new Skin(HAT, "Mahkota Es", 3, 0x81d4fa, 5),
+        new Skin(PANTS, "Celana Jeans", 0, 0x2d4a7c, 0),
+        new Skin(PANTS, "Celana Hitam", 0, 0x17191f, 0),
+        new Skin(PANTS, "Celana Pendek", 0, 0x8a6a45, 1),
+        new Skin(PANTS, "Cargo Tentara", 1, 0x4a5a32, 2),
+        new Skin(PANTS, "Training Merah", 1, 0xa82424, 3),
+        new Skin(PANTS, "Cargo Gurun", 1, 0xb69a66, 2),
+        new Skin(PANTS, "Training Neon", 2, 0x14c8a0, 3),
+        new Skin(PANTS, "Celana Ungu", 2, 0x5e2b97, 0),
+        new Skin(PANTS, "Celana Sultan", 3, 0xc9950c, 3),
+        new Skin(SHOES, "Sepatu Bot", 0, 0x1b1e26, 0),
+        new Skin(SHOES, "Sneakers Putih", 0, 0xe8e8ee, 1),
+        new Skin(SHOES, "Sneakers Merah", 1, 0xd63030, 1),
+        new Skin(SHOES, "Bot Cokelat", 1, 0x6a4a2a, 0),
+        new Skin(SHOES, "Sneakers Neon", 2, 0x12f7c0, 2),
+        new Skin(SHOES, "Bot Api", 2, 0xff5a00, 2),
+        new Skin(SHOES, "Sepatu Emas", 3, 0xffc107, 2),
+        new Skin(FACE, "Kacamata Hitam", 0, 0x101014, 0),
+        new Skin(FACE, "Kumis Jenggot", 0, 0x2b1a12, 4),
+        new Skin(FACE, "Masker Kain", 1, 0x22262e, 1),
+        new Skin(FACE, "Kacamata Merah", 1, 0xd63030, 0),
+        new Skin(FACE, "Visor Cyber", 2, 0x00e5ff, 2),
+        new Skin(FACE, "Masker Tengkorak", 2, 0xe8e8e8, 3),
+        new Skin(FACE, "Visor Emas", 3, 0xffc107, 2),
+        new Skin(BAG, "Ransel Kecil", 0, 0x4a5a32, 0),
+        new Skin(BAG, "Ransel Merah", 0, 0xa82424, 0),
+        new Skin(BAG, "Pedang Kembar", 1, 0xb8c4d4, 2),
+        new Skin(BAG, "Jetpack", 2, 0x6a7486, 3),
+        new Skin(BAG, "Sayap Malaikat", 2, 0xf2f4ff, 1),
+        new Skin(BAG, "Sayap Iblis", 3, 0x8e1030, 1),
+        new Skin(BAG, "Sayap Emas", 3, 0xffc107, 1),
+        new Skin(GLOVES, "Sarung Hitam", 0, 0x17191f, 0),
+        new Skin(GLOVES, "Sarung Cokelat", 0, 0x7a5230, 0),
+        new Skin(GLOVES, "Sarung Merah", 1, 0xd63030, 0),
+        new Skin(GLOVES, "Sarung Biru", 1, 0x2f6fed, 0),
+        new Skin(GLOVES, "Sarung Neon", 2, 0x12f7c0, 0),
+        new Skin(GLOVES, "Sarung Emas", 3, 0xffc107, 0),
+        new Skin(EMOTE, "Joget", 0, 0xffa000, 0),
+        new Skin(EMOTE, "Lambai", 0, 0x29b6f6, 2),
+        new Skin(EMOTE, "Hormat", 0, 0x66bb6a, 3),
+        new Skin(EMOTE, "Lompat Putar", 0, 0xab47bc, 1),
+        new Skin(EMOTE, "Tepuk Tangan", 0, 0x26a69a, 4),
+        new Skin(EMOTE, "Angkat Menang", 0, 0xffca28, 13),
+        new Skin(EMOTE, "Membungkuk", 1, 0x8d6e63, 12),
+        new Skin(EMOTE, "Duduk Santai", 1, 0x5c6bc0, 10),
+        new Skin(EMOTE, "Pamer Otot", 1, 0xef5350, 15),
+        new Skin(EMOTE, "Dab", 1, 0xec407a, 5),
+        new Skin(EMOTE, "Robot", 2, 0x90a4ae, 9),
+        new Skin(EMOTE, "Tari Ayam", 2, 0xff7043, 11),
+        new Skin(EMOTE, "Push Up", 2, 0x9ccc65, 6),
+        new Skin(EMOTE, "Goyang Kuda", 2, 0x7e57c2, 14),
+        new Skin(EMOTE, "Salto", 3, 0xff3d00, 7),
+        new Skin(EMOTE, "Kayang Dewa", 3, 0xffd600, 8),
     };
     public static final String[] SKILL_NAME = {"DASH API", "ASAP EMAS", "SHIELD"};
     public static final float SKILL_COOL = 20;
@@ -162,7 +240,37 @@ public final class Data {
         }
     }
     /** Skin yang punya pola sendiri (senjata dan baju). */
-    public static boolean patterned(int skin) { return skin >= 0 && skin < SKINS.length && SKINS[skin].kind != CROSS && SKINS[skin].kind != PET; }
+    public static boolean patterned(int skin) {
+        if (skin < 0 || skin >= SKINS.length) return false;
+        int k = SKINS[skin].kind;
+        return k == GUN || k == CHAR || k == WALL;
+    }
+    public static boolean isKind(int skin, int kind) { return skin >= 0 && skin < SKINS.length && SKINS[skin].kind == kind; }
+    public static int[] freeEmotes() {
+        int[] out = new int[3];
+        for (int i = 0, n = 0; i < SKINS.length && n < 3; i++) if (SKINS[i].kind == EMOTE) out[n++] = i;
+        return out;
+    }
+    /** Lemari pakaian: PARTS bagian badan lalu skin untuk tiap senjata; -1 = bawaan. */
+    public static int[] emptyLook() { int[] a = new int[LOOK]; java.util.Arrays.fill(a, -1); return a; }
+    public static String encodeLook(int[] look) {
+        StringBuilder b = new StringBuilder();
+        for (int v : look) b.append(v).append(',');
+        return b.toString();
+    }
+    /** Buang nilai yang tidak cocok (data dari jaringan bisa apa saja). */
+    public static int[] cleanLook(int[] in, int from) {
+        int[] out = emptyLook();
+        for (int i = 0; i < LOOK && from + i < in.length; i++)
+            if (isKind(in[from + i], i < PARTS ? HAIR + i : GUN)) out[i] = in[from + i];
+        return out;
+    }
+    public static int[] decodeLook(String s) {
+        String[] p = s.split(",");
+        int[] v = new int[p.length];
+        for (int i = 0; i < p.length; i++) try { v[i] = Integer.parseInt(p[i]); } catch (NumberFormatException e) { v[i] = -1; }
+        return cleanLook(v, 0);
+    }
     public static int firstPet() { for (int i = 0; i < SKINS.length; i++) if (SKINS[i].kind == PET) return i; return SKINS.length; }
     public static final String[] BOT_NAMES = {"Rambo", "Joko", "Ucup", "Naga", "Elang", "Macan", "Kancil", "Bagas", "Raka", "Dewa", "Sinta", "Bima", "Gatot", "Arjuna", "Srikandi", "Petir", "Komodo", "Garuda", "Badak", "Hiu"};
 }

@@ -31,6 +31,33 @@ public final class Body {
         /** 0 = manusia, 1 = zombie, 2 = bos zombie. */
         public int zombie;
         public boolean crouch, armsDown;
+        /** Bagian yang di-spin sendiri; -1 = bawaan. hat -1 = tanpa topi. */
+        public int hairStyle = -1, hairColor = HAIR, hatColor = -1, pantsStyle, shoeStyle = -1, shoeColor = DARK,
+                face = -1, faceColor = DARK, bag = 0, bagColor = DARK, glove = DARK;
+        /** Posisi tangan saat emot, atau null. */
+        public Emote.Pose pose;
+    }
+    /** Pakaian lengkap: baju menentukan gaya dasar, bagian lain menimpa. */
+    public static Style style(int baju, int[] look) {
+        Style s = new Style();
+        int[] o = Data.outfit(baju);
+        s.pants = o[0]; s.hat = o[1]; s.accent = o[2];
+        for (int part = 0; part < Data.PARTS; part++) {
+            int id = look[part];
+            if (id < 0) continue;
+            Data.Skin item = Data.SKINS[id];
+            int color = item.color & 0xffffff;
+            switch (Data.HAIR + part) {
+                case Data.HAIR: s.hairStyle = item.style; s.hairColor = color; if (look[1] < 0) s.hat = -1; break;
+                case Data.HAT: s.hat = item.style; s.hatColor = color; break;
+                case Data.PANTS: s.pants = color; s.pantsStyle = item.style; break;
+                case Data.SHOES: s.shoeStyle = item.style; s.shoeColor = color; break;
+                case Data.FACE: s.face = item.style; s.faceColor = color; break;
+                case Data.BAG: s.bag = item.style; s.bagColor = color; break;
+                default: s.glove = color;
+            }
+        }
+        return s;
     }
 
     public static Model build(Style s) {
@@ -59,9 +86,7 @@ public final class Body {
                 box(u, mix(vest, 0xffffff, .1f), x * .09f, 1.12f, -.162f, .065f, .06f, .035f);
             }
             box(u, s.accent, 0, 1.27f, -.178f, .09f, .018f, .008f);
-            box(u, DARK, 0, 1.23f, .2f, .17f, .19f, .085f);
-            box(u, mix(DARK, s.accent, .35f), 0, 1.16f, .29f, .11f, .08f, .03f);
-            box(u, s.team, 0, 1.33f, .285f, .09f, .045f, .012f);
+            bag(u, s);
         } else { // baju robek dan luka
             box(u, 0x7a1f1f, .08f, 1.2f, -.15f, .06f, .09f, .012f);
             box(u, shade, -.11f, 1.3f, -.147f, .05f, .05f, .012f);
@@ -69,7 +94,8 @@ public final class Body {
 
         for (int x = -1; x <= 1; x += 2) {
             float[] shoulder = {x * .28f, 1.39f, 0}, elbow, hand;
-            if (s.zombie > 0) { elbow = new float[]{x * .34f, 1.33f, -.24f}; hand = new float[]{x * .28f, 1.33f, -.62f}; }
+            if (s.pose != null) { elbow = x > 0 ? s.pose.er : s.pose.el; hand = x > 0 ? s.pose.hr : s.pose.hl; }
+            else if (s.zombie > 0) { elbow = new float[]{x * .34f, 1.33f, -.24f}; hand = new float[]{x * .28f, 1.33f, -.62f}; }
             else if (s.armsDown) { elbow = new float[]{x * .36f, 1.1f, .01f}; hand = new float[]{x * .38f, .84f, -.03f}; }
             else if (x > 0) { elbow = new float[]{.4f, 1.13f, -.07f}; hand = new float[]{.34f, 1.11f, -.42f}; }
             else { elbow = new float[]{-.2f, 1.09f, -.3f}; hand = new float[]{.27f, 1.14f, -.68f}; }
@@ -77,7 +103,7 @@ public final class Body {
             float[] sleeve = between(shoulder, elbow, .85f);
             tube(c, shirt, 1, 10, shoulder, .095f, between(shoulder, elbow, .45f), .083f, sleeve, .072f);
             tube(u, skin, 1, 10, sleeve, .064f, elbow, .062f, between(elbow, hand, .3f), .064f, hand, .042f);
-            ball(u, s.zombie > 0 ? shade : DARK, hand[0], hand[1], hand[2], .062f, .058f, .07f);
+            ball(u, s.zombie > 0 ? shade : s.glove, hand[0], hand[1], hand[2], .062f, .058f, .07f);
             tube(u, s.team, 1, 10, between(shoulder, elbow, .35f), .09f, between(shoulder, elbow, .55f), .086f);
         }
         head(u, s, skin, shade);
@@ -97,20 +123,30 @@ public final class Body {
         }
         tube(m, pants, 1, 12, hip, .115f, between(hip, knee, .4f), .108f, knee, .08f);
         ball(m, pants, knee[0], knee[1], knee[2], .082f, .082f, .082f);
-        tube(m, pants, 1, 12, knee, .08f, between(knee, ankle, .35f), .087f, ankle, .062f);
-        if (s.zombie == 0) box(m, DARK, knee[0], knee[1], knee[2] - .075f, .055f, .06f, .025f);
+        int shin = s.zombie == 0 && s.pantsStyle == 1 ? SKIN : pants; // celana pendek
+        tube(m, shin, 1, 12, knee, .08f, between(knee, ankle, .35f), .087f, ankle, .062f);
+        if (s.zombie == 0 && s.pantsStyle == 0) box(m, DARK, knee[0], knee[1], knee[2] - .075f, .055f, .06f, .025f);
+        if (s.zombie == 0 && s.pantsStyle == 1) tube(m, pants, 1, 12, between(hip, knee, .7f), .11f, between(hip, knee, 1f), .095f);
+        if (s.zombie == 0 && s.pantsStyle == 2) { // kantong cargo
+            float[] mid = between(hip, knee, .62f);
+            box(m, mix(pants, 0x000000, .25f), mid[0] + side * .1f, mid[1], mid[2], .028f, .085f, .065f);
+        }
+        if (s.zombie == 0 && s.pantsStyle == 3) // garis samping
+            tube(m, 0xf4f4f4, 1, 6, new float[]{hip[0] + side * .115f, hip[1], hip[2]}, .016f, new float[]{knee[0] + side * .082f, knee[1], knee[2]}, .016f, new float[]{ankle[0] + side * .064f, ankle[1], ankle[2]}, .014f);
         // sepatu bot: batang, telapak membulat, sol
         float ax = ankle[0], az = ankle[2], base = Math.max(0, ankle[1] - .13f);
-        tube(m, DARK, 1, 12, new float[]{ax, base + .19f, az}, .078f, new float[]{ax, base + .07f, az}, .082f);
-        loft(m, DARK, .8f, 12, new float[][]{{ax, base + .02f, az - .045f, .09f, .15f}, {ax, base + .07f, az - .042f, .09f, .145f}, {ax, base + .115f, az - .02f, .072f, .11f}, {ax, base + .14f, az, .02f, .03f}});
-        loft(m, s.accent, .7f, 12, new float[][]{{ax, base, az - .045f, .088f, .148f}, {ax, base + .028f, az - .045f, .096f, .158f}});
+        boolean sneaker = s.shoeStyle == 1 || s.shoeStyle == 2;
+        int shoe = s.shoeColor;
+        tube(m, shoe, 1, 12, new float[]{ax, base + (sneaker ? .12f : .19f), az}, .078f, new float[]{ax, base + .07f, az}, .082f);
+        loft(m, shoe, .8f, 12, new float[][]{{ax, base + .02f, az - .045f, .09f, .15f}, {ax, base + .07f, az - .042f, .09f, .145f}, {ax, base + .115f, az - .02f, .072f, .11f}, {ax, base + .14f, az, .02f, .03f}});
+        loft(m, s.shoeStyle < 0 ? s.accent : sneaker ? (s.shoeStyle == 2 ? mix(shoe, 0xffffff, .6f) : 0xf4f4f4) : mix(shoe, 0x000000, .4f), .7f, 12, new float[][]{{ax, base, az - .045f, .088f, .148f}, {ax, base + .028f, az - .045f, .096f, .158f}});
     }
 
     private static void head(Mesh u, Style s, int skin, int shade) {
         // kepala: dagu lebih ramping, dahi bulat
         loft(u, skin, .92f, 18, new float[][]{{0, 1.525f, -.04f, .01f, .01f}, {0, 1.54f, -.028f, .07f, .085f}, {0, 1.575f, -.012f, .118f, .128f},
                 {0, 1.64f, 0, .152f, .155f}, {0, 1.72f, 0, .163f, .168f}, {0, 1.8f, .004f, .154f, .162f}, {0, 1.86f, .006f, .12f, .128f}, {0, 1.89f, .006f, .065f, .07f}, {0, 1.9f, .006f, .005f, .005f}});
-        boolean mask = s.zombie == 0 && s.hat == 3;
+        boolean mask = s.zombie == 0 && (s.hat == 3 || s.face == 1 || s.face == 3);
         for (int x = -1; x <= 1; x += 2) {
             ball(u, shade, x * .163f, 1.69f, .01f, .022f, .048f, .035f); // telinga
             ball(u, s.zombie > 0 ? 0xff2020 : 0xf4f4f4, x * .056f, 1.707f, -.152f, .031f, .02f, .014f);
@@ -126,36 +162,129 @@ public final class Body {
             if (s.zombie == 2) { loft(u, 0x111111, 1, 16, new float[][]{{0, 1.84f, 0, .23f, .23f}, {0, 1.87f, 0, .23f, .23f}, {0, 1.875f, 0, .12f, .12f}, {0, 2.04f, 0, .12f, .12f}, {0, 2.045f, 0, .005f, .005f}}); }
             return;
         }
-        switch (s.hat) {
+        int hat = s.hat, main = s.hatColor >= 0 ? s.hatColor : hat == 4 ? s.pants : s.accent, band = s.hatColor >= 0 ? mix(s.hatColor, 0, .35f) : s.accent;
+        // topi tertutup menyembunyikan volume rambut di atas, ekor dan rambut panjang tetap terlihat
+        boolean covered = hat == 0 || hat == 1 || hat == 4 || hat == 6;
+        if (hat != 3) hair(u, s.hairStyle >= 0 ? s.hairStyle : hat == 2 ? 1 : 0, s.hairColor, covered);
+        switch (hat) {
             case 1: // helm tempur
-                ball(u, s.accent, 0, 1.775f, .012f, .2f, .15f, .205f, .08f, 1);
-                tube(u, mix(s.accent, 0, .35f), 1, 8, new float[]{-.185f, 1.78f, -.02f}, .02f, new float[]{-.1f, 1.787f, -.17f}, .018f, new float[]{0, 1.79f, -.2f}, .018f, new float[]{.1f, 1.787f, -.17f}, .018f, new float[]{.185f, 1.78f, -.02f}, .02f);
+                ball(u, main, 0, 1.775f, .012f, .2f, .15f, .205f, .08f, 1);
+                tube(u, mix(main, 0, .35f), 1, 8, new float[]{-.185f, 1.78f, -.02f}, .02f, new float[]{-.1f, 1.787f, -.17f}, .018f, new float[]{0, 1.79f, -.2f}, .018f, new float[]{.1f, 1.787f, -.17f}, .018f, new float[]{.185f, 1.78f, -.02f}, .02f);
                 for (int x = -1; x <= 1; x += 2) ball(u, DARK, x * .175f, 1.69f, .01f, .04f, .07f, .062f);
                 break;
-            case 2: // rambut jabrik dengan ikat kepala
-                ball(u, HAIR, 0, 1.765f, .022f, .178f, .15f, .185f, .05f, 1);
-                for (int k = 0; k < 9; k++) {
-                    float a = k * .7f, r = k == 8 ? 0 : .1f;
-                    float px = (float) Math.sin(a) * r, pz = (float) Math.cos(a) * r;
-                    tube(u, HAIR, 1, 7, new float[]{px, 1.86f, pz}, .06f, new float[]{px * 1.5f, 1.97f - r * .4f, pz * 1.5f + .05f}, .004f);
-                }
-                loft(u, s.accent, .92f, 18, new float[][]{{0, 1.775f, .004f, .17f, .178f}, {0, 1.82f, .006f, .163f, .17f}});
+            case 2: // ikat kepala
+                loft(u, main, .92f, 18, new float[][]{{0, 1.775f, .004f, .17f, .178f}, {0, 1.82f, .006f, .163f, .17f}});
+                for (int x = -1; x <= 1; x += 2) tube(u, main, 1, 6, new float[]{x * .02f, 1.8f, .17f}, .018f, new float[]{x * .07f, 1.68f, .23f}, .012f);
                 break;
-            case 3: // tudung dan masker
-                ball(u, s.pants, 0, 1.73f, .045f, .2f, .2f, .19f, -.45f, 1);
-                ball(u, s.pants, 0, 1.73f, .01f, .192f, .2f, .19f, .42f, 1);
-                loft(u, s.accent, .85f, 16, new float[][]{{0, 1.53f, -.025f, .09f, .11f}, {0, 1.575f, -.015f, .132f, .146f}, {0, 1.645f, -.004f, .16f, .167f}, {0, 1.675f, -.003f, .166f, .172f}});
+            case 3: { // tudung dan masker
+                int cloth = s.hatColor >= 0 ? s.hatColor : s.pants;
+                ball(u, cloth, 0, 1.73f, .045f, .2f, .2f, .19f, -.45f, 1);
+                ball(u, cloth, 0, 1.73f, .01f, .192f, .2f, .19f, .42f, 1);
+                if (s.face < 0) mask(u, s.accent);
                 break;
+            }
             case 4: // topi fedora
-                ball(u, HAIR, 0, 1.75f, .03f, .174f, .13f, .18f, 0, 1);
-                loft(u, s.pants, 1, 20, new float[][]{{0, 1.805f, 0, .17f, .175f}, {0, 1.812f, 0, .29f, .29f}, {0, 1.83f, 0, .28f, .28f}, {0, 1.835f, 0, .16f, .165f}, {0, 1.96f, 0, .13f, .14f}, {0, 1.985f, 0, .005f, .005f}});
-                loft(u, s.accent, 1, 20, new float[][]{{0, 1.832f, 0, .166f, .172f}, {0, 1.875f, 0, .156f, .163f}});
+                loft(u, main, 1, 20, new float[][]{{0, 1.805f, 0, .17f, .175f}, {0, 1.812f, 0, .29f, .29f}, {0, 1.83f, 0, .28f, .28f}, {0, 1.835f, 0, .16f, .165f}, {0, 1.96f, 0, .13f, .14f}, {0, 1.985f, 0, .005f, .005f}});
+                loft(u, band, 1, 20, new float[][]{{0, 1.832f, 0, .166f, .172f}, {0, 1.875f, 0, .156f, .163f}});
                 break;
-            default: // topi bisbol dengan rambut samping
-                ball(u, HAIR, 0, 1.75f, .03f, .174f, .125f, .18f, -.25f, 1);
-                ball(u, s.accent, 0, 1.79f, .004f, .182f, .13f, .19f, 0, 1);
-                loft(u, mix(s.accent, 0, .25f), 1, 14, new float[][]{{0, 1.79f, -.17f, .11f, .1f}, {0, 1.805f, -.17f, .11f, .1f}, {0, 1.806f, -.17f, .005f, .005f}});
+            case 5: // mahkota
+                loft(u, main, 1, 20, new float[][]{{0, 1.84f, .004f, .15f, .157f}, {0, 1.91f, .004f, .165f, .172f}});
+                for (int k = 0; k < 6; k++) {
+                    float a = k * 1.0472f, px = (float) Math.sin(a) * .158f, pz = -(float) Math.cos(a) * .164f;
+                    tube(u, main, 1, 7, new float[]{px, 1.9f, pz}, .038f, new float[]{px * 1.1f, 2.02f, pz * 1.1f}, .003f);
+                }
+                ball(u, 0xe53935, 0, 1.875f, -.165f, .026f, .026f, .014f);
+                break;
+            case 6: // kupluk
+                ball(u, main, 0, 1.775f, .012f, .178f, .17f, .186f, 0, 1);
+                loft(u, mix(main, 0xffffff, .2f), 1, 18, new float[][]{{0, 1.765f, .012f, .182f, .19f}, {0, 1.81f, .012f, .18f, .188f}});
+                ball(u, mix(main, 0xffffff, .35f), 0, 1.95f, .012f, .045f, .04f, .045f);
+                break;
+            case 7: // tanduk
+                for (int x = -1; x <= 1; x += 2) tube(u, main, 1, 9, new float[]{x * .1f, 1.84f, -.06f}, .045f, new float[]{x * .2f, 1.93f, -.08f}, .03f, new float[]{x * .19f, 2.05f, -.12f}, .003f);
+                break;
+            case 0: // topi bisbol
+                ball(u, main, 0, 1.79f, .004f, .182f, .13f, .19f, 0, 1);
+                loft(u, mix(main, 0, .25f), 1, 14, new float[][]{{0, 1.79f, -.17f, .11f, .1f}, {0, 1.805f, -.17f, .11f, .1f}, {0, 1.806f, -.17f, .005f, .005f}});
                 ball(u, s.team, 0, 1.845f, -.165f, .035f, .025f, .012f);
+                break;
+        }
+        switch (s.face) {
+            case 0: // kacamata
+                for (int x = -1; x <= 1; x += 2) {
+                    ball(u, s.faceColor, x * .058f, 1.708f, -.172f, .05f, .032f, .012f);
+                    tube(u, s.faceColor, 1, 6, new float[]{x * .1f, 1.715f, -.165f}, .008f, new float[]{x * .17f, 1.71f, -.02f}, .008f);
+                }
+                box(u, s.faceColor, 0, 1.718f, -.178f, .02f, .006f, .004f);
+                break;
+            case 1: mask(u, s.faceColor); break;
+            case 2: // visor
+                tube(u, s.faceColor, 1, 8, new float[]{-.16f, 1.708f, -.07f}, .03f, new float[]{-.09f, 1.708f, -.165f}, .034f, new float[]{0, 1.708f, -.182f}, .034f, new float[]{.09f, 1.708f, -.165f}, .034f, new float[]{.16f, 1.708f, -.07f}, .03f);
+                break;
+            case 3: // masker tengkorak
+                mask(u, s.faceColor);
+                for (int x = -1; x <= 1; x += 2) ball(u, DARK, x * .04f, 1.63f, -.175f, .022f, .018f, .01f);
+                for (int k = -2; k <= 2; k++) box(u, DARK, k * .028f, 1.575f, -.158f, .006f, .018f, .008f);
+                break;
+            case 4: // kumis dan jenggot
+                for (int x = -1; x <= 1; x += 2) tube(u, s.faceColor, 1, 6, new float[]{0, 1.628f, -.172f}, .018f, new float[]{x * .08f, 1.6f, -.15f}, .006f);
+                ball(u, s.faceColor, 0, 1.55f, -.09f, .1f, .055f, .08f);
+                break;
+            default: break;
+        }
+    }
+    private static void mask(Mesh u, int color) {
+        loft(u, color, .85f, 16, new float[][]{{0, 1.53f, -.025f, .09f, .11f}, {0, 1.575f, -.015f, .132f, .146f}, {0, 1.645f, -.004f, .16f, .167f}, {0, 1.675f, -.003f, .166f, .172f}});
+    }
+    /** 0 cepak, 1 jabrik, 2 mohawk, 3 kuncir, 4 panjang, 5 kribo, 6 sanggul. */
+    private static void hair(Mesh u, int style, int color, boolean covered) {
+        if (style == 2) { // mohawk: samping tipis
+            if (!covered) for (int k = 0; k < 7; k++) {
+                float a = -1f + k * .38f, y = 1.73f + (float) Math.cos(a) * .15f, z = (float) Math.sin(a) * .16f;
+                tube(u, color, 1, 7, new float[]{0, y, z}, .045f, new float[]{0, y + (float) Math.cos(a) * .14f, z + (float) Math.sin(a) * .14f}, .004f);
+            }
+            return;
+        }
+        ball(u, color, 0, covered ? 1.75f : 1.772f, covered ? .03f : .018f, .176f, covered ? .125f : .158f, .186f, covered ? -.25f : -.02f, 1);
+        ball(u, color, 0, 1.73f, .05f, .172f, .15f, .158f, -.35f, covered ? .4f : .7f); // tengkuk
+        if (style == 3) { // kuncir
+            ball(u, color, 0, 1.79f, .19f, .055f, .055f, .055f);
+            tube(u, color, 1, 9, new float[]{0, 1.79f, .2f}, .05f, new float[]{0, 1.66f, .29f}, .058f, new float[]{0, 1.45f, .29f}, .008f);
+        } else if (style == 4) { // panjang
+            loft(u, color, .7f, 16, new float[][]{{0, 1.4f, .14f, .13f, .03f}, {0, 1.55f, .13f, .175f, .06f}, {0, 1.7f, .09f, .18f, .11f}, {0, 1.82f, .05f, .165f, .14f}});
+            for (int x = -1; x <= 1; x += 2) tube(u, color, 1, 8, new float[]{x * .165f, 1.8f, 0}, .04f, new float[]{x * .185f, 1.66f, .02f}, .045f, new float[]{x * .16f, 1.5f, .04f}, .01f);
+        }
+        if (covered) return;
+        if (style == 1) for (int k = 0; k < 9; k++) {
+            float a = k * .7f, r = k == 8 ? 0 : .1f;
+            float px = (float) Math.sin(a) * r, pz = (float) Math.cos(a) * r;
+            tube(u, color, 1, 7, new float[]{px, 1.86f, pz}, .06f, new float[]{px * 1.5f, 1.97f - r * .4f, pz * 1.5f + .05f}, .004f);
+        } else if (style == 5) ball(u, color, 0, 1.87f, .05f, .25f, .19f, .23f, -.35f, 1);
+        else if (style == 6) ball(u, color, 0, 1.94f, .05f, .085f, .075f, .085f);
+    }
+    /** 0 ransel, 1 sayap, 2 pedang kembar, 3 jetpack. */
+    private static void bag(Mesh u, Style s) {
+        int c = s.bagColor;
+        if (s.bag == 1) {
+            for (int x = -1; x <= 1; x += 2) for (int k = 0; k < 4; k++)
+                tube(u, mix(c, 0xffffff, k * .12f), .5f, 8, new float[]{x * .06f, 1.32f - k * .04f, .18f}, .035f,
+                        new float[]{x * (.36f - k * .02f), 1.55f - k * .2f, .27f}, .05f, new float[]{x * (.68f - k * .1f), 1.66f - k * .34f, .3f}, .004f);
+        } else if (s.bag == 2) {
+            for (int x = -1; x <= 1; x += 2) {
+                tube(u, c, .5f, 8, new float[]{x * -.2f, .95f, .2f}, .022f, new float[]{x * .17f, 1.5f, .2f}, .022f);
+                tube(u, 0x1b1e26, 1, 8, new float[]{x * .17f, 1.5f, .2f}, .026f, new float[]{x * .27f, 1.65f, .2f}, .026f);
+                box(u, 0xffc107, x * .17f, 1.5f, .2f, .045f, .02f, .03f);
+            }
+        } else if (s.bag == 3) {
+            box(u, c, 0, 1.24f, .19f, .13f, .14f, .06f);
+            for (int x = -1; x <= 1; x += 2) {
+                tube(u, mix(c, 0xffffff, .25f), 1, 12, new float[]{x * .11f, 1.43f, .28f}, .03f, new float[]{x * .11f, 1.36f, .28f}, .075f, new float[]{x * .11f, 1.07f, .28f}, .075f);
+                tube(u, 0xff7a00, 1, 10, new float[]{x * .11f, 1.06f, .28f}, .055f, new float[]{x * .11f, .9f, .28f}, .004f);
+            }
+        } else {
+            box(u, c, 0, 1.23f, .2f, .17f, .19f, .085f);
+            box(u, mix(c, s.accent, .35f), 0, 1.16f, .29f, .11f, .08f, .03f);
+            box(u, s.team, 0, 1.33f, .285f, .09f, .045f, .012f);
         }
     }
 

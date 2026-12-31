@@ -11,7 +11,14 @@ final class AvatarView extends View {
     private final long born = System.currentTimeMillis();
     private float turn, lastX, downX;
     private long emoteStart;
-    private int emote = -1;
+    private int emote = -1, next;
+    /** Emot yang dimainkan saat karakter diketuk. */
+    int[] emotes = Data.freeEmotes();
+    private int[] look = Data.emptyLook();
+    private int charSkin = -1;
+    private boolean loop, held;
+    /** 0 seluruh badan, 1 kepala, 2 kaki, 3 punggung, 4 tangan. */
+    private int focus;
 
     private static final int TEX = 128;
     private final boolean still;
@@ -41,11 +48,9 @@ final class AvatarView extends View {
         invalidate();
     }
     void wear(int charSkin) {
-        int[] look = Data.outfit(charSkin);
+        this.charSkin = charSkin;
         outfit = pattern(charSkin); metal = still ? null : pattern(gunSkin);
-        Body.Style s = new Body.Style();
-        s.pants = look[0]; s.hat = look[1]; s.accent = look[2]; s.armsDown = still;
-        body = Body.build(s);
+        body = Body.build(style());
         gun = null;
         if (!still) {
             gun = new Body.Mesh();
@@ -59,6 +64,17 @@ final class AvatarView extends View {
         }
         invalidate();
     }
+    void wear(int charSkin, int[] parts) { look = parts.clone(); wear(charSkin); }
+    void focus(int where) { focus = where; invalidate(); }
+    /** Peragakan emot terus-menerus (pratinjau); di kartu koleksi ditampilkan diam. */
+    void show(int emoteSkin) { emote = emoteSkin; loop = true; emoteStart = System.currentTimeMillis(); invalidate(); }
+    /** Satu pose emot yang diam, untuk kartu koleksi. */
+    void hold(int emoteSkin) { emote = emoteSkin; held = true; invalidate(); }
+    private Body.Style style() {
+        Body.Style s = Body.style(charSkin, look);
+        s.armsDown = still;
+        return s;
+    }
     private int[] pattern(int skin) {
         if (!Data.patterned(skin)) return null;
         Bitmap b = Bitmap.createScaledBitmap(Art.get("pat_" + skin), TEX, TEX, true);
@@ -70,7 +86,7 @@ final class AvatarView extends View {
         if (still) return false;
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) downX = e.getX();
         if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(e.getX() - downX) < 20) { // ketuk = emote
-            emote = (emote + 1) % 3; emoteStart = System.currentTimeMillis();
+            emote = emotes[next++ % emotes.length]; emoteStart = System.currentTimeMillis();
         }
         if (e.getActionMasked() == MotionEvent.ACTION_MOVE) turn += (e.getX() - lastX) * .012f;
         lastX = e.getX();
@@ -79,14 +95,25 @@ final class AvatarView extends View {
     @Override protected void onDraw(Canvas c) {
         if (getWidth() <= 0 || getHeight() <= 0) return;
         float scale = getHeight() / 2.55f, cx = getWidth() / 2f, floor = getHeight() * .9f;
+        if (focus == 1) { scale = getHeight() / .85f; floor = getHeight() * .5f + 1.73f * scale; }
+        else if (focus == 2) { scale = getHeight() / 1.15f; floor = getHeight() * .5f + .45f * scale; }
+        else if (focus == 4) { scale = getHeight() / 1.2f; floor = getHeight() * .5f + 1f * scale; }
         long now = System.currentTimeMillis();
-        float yaw = -.5f + turn + (still ? .1f : (float) Math.sin((now - born) / 1400.0) * .25f);
-        float t = (now - emoteStart) / 1000f, hop = 0, sway = 0, twirl = 0;
-        if (!still && emoteStart > 0 && t < 2.4f) {
-            if (emote == 0) { sway = (float) Math.sin(t * 10) * .14f; hop = Math.abs((float) Math.sin(t * 10)) * .08f; } // joget
-            else if (emote == 1) { hop = Math.abs((float) Math.sin(t * 5.2f)) * .35f; yaw += t * 5.2f; } // lompat putar
-            else twirl = t * 14; // putar senjata
-        } else if (!still && (now - born) % 6000 > 4800) twirl = ((now - born) % 6000 - 4800) / 1200f * (float) Math.PI * 4;
+        float yaw = -.5f + turn + (focus == 3 ? 3.1f : still ? .1f : (float) Math.sin((now - born) / 1400.0) * .25f);
+        float t = (now - emoteStart) / 1000f, twirl = 0;
+        Emote.Pose pose = null;
+        boolean playing = emote >= 0 && (held || loop || (emoteStart > 0 && t < Game.EMOTE_TIME));
+        if (playing) pose = Emote.pose(Data.SKINS[emote].style, held ? .45f : t);
+        else if (!still && (now - born) % 6000 > 4800) twirl = ((now - born) % 6000 - 4800) / 1200f * (float) Math.PI * 4;
+        Body.Model model = body;
+        if (pose != null && body != null) {
+            Body.Style st = style();
+            st.pose = pose;
+            model = Body.build(st);
+            yaw += pose.yaw;
+        }
+        float hop = pose == null ? 0 : pose.lift, sway = pose == null ? 0 : pose.sway, lean = pose == null ? 0 : pose.lean;
+        float legs = pose != null && pose.flip ? lean : 0;
 
         paint.setShader(new RadialGradient(cx, floor, scale * .9f, new int[]{0xccffa022, 0x44ff5a00, 0}, null, Shader.TileMode.CLAMP));
         c.save(); c.scale(1, .28f, cx, floor); c.drawCircle(cx, floor, scale * .9f, paint); c.restore();
@@ -101,16 +128,16 @@ final class AvatarView extends View {
         }
         raster.clear();
         float breathe = (float) Math.sin((now - born) / 500.0) * .008f, s = scale * k, mx = cx * k, my = floor * k;
-        if (body != null) {
-            raster.mesh(body.legL, yaw, hop, sway * .3f, s, mx, my, null, 0);
-            raster.mesh(body.legR, yaw, hop, sway * .3f, s, mx, my, null, 0);
-            raster.mesh(body.upper, yaw, hop + breathe, sway, s, mx, my, null, 0);
-            raster.mesh(body.cloth, yaw, hop + breathe, sway, s, mx, my, outfit, TEX);
+        if (model != null) {
+            raster.mesh(model.legL, yaw, hop, sway * .3f, s, mx, my, null, 0, legs + (pose == null ? 0 : pose.legL), Body.HIP, 0);
+            raster.mesh(model.legR, yaw, hop, sway * .3f, s, mx, my, null, 0, legs + (pose == null ? 0 : pose.legR), Body.HIP, 0);
+            raster.mesh(model.upper, yaw, hop + breathe, sway, s, mx, my, null, 0, lean, Body.HIP, 0);
+            raster.mesh(model.cloth, yaw, hop + breathe, sway, s, mx, my, outfit, TEX, lean, Body.HIP, 0);
         }
-        if (gun != null) raster.mesh(gun, yaw, hop + breathe, sway, s, mx, my, metal, TEX, twirl, 1.2f, -.5f);
+        if (gun != null && pose == null) raster.mesh(gun, yaw, hop + breathe, sway, s, mx, my, metal, TEX, twirl, 1.2f, -.5f);
         raster.mesh(pet, yaw, 0, 0, s, mx, my, null, 0);
         frame.setPixels(raster.pixels, 0, w, 0, 0, w, h);
         c.drawBitmap(frame, null, new RectF(0, 0, getWidth(), getHeight()), paint);
-        if (!still) postInvalidateDelayed(33);
+        if (!still || loop) postInvalidateDelayed(33);
     }
 }

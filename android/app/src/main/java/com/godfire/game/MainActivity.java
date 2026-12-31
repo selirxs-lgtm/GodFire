@@ -81,8 +81,8 @@ public class MainActivity extends Activity {
         else if ("online".equals(demo)) playOnline();
         else if ("hud".equals(demo)) hudScreen();
         else if ("set".equals(demo)) settingsScreen();
-        else if ("baju".equals(demo)) { spinTab = 1; spinScreen(); }
-        else if ("gloo".equals(demo)) { spinTab = 2; spinScreen(); }
+        else if ("baju".equals(demo)) { spinTab = Data.CHAR; spinScreen(); }
+        else if ("gloo".equals(demo)) { spinTab = Data.WALL; spinScreen(); }
         else if ("misi".equals(demo)) missionScreen();
     }
 
@@ -183,7 +183,10 @@ public class MainActivity extends Activity {
         FrameLayout f = stage();
         int rp = prefs.getInt("rp", 0), tier = Data.rankIndex(rp);
 
-        AvatarView avatar = new AvatarView(this, equipped(Data.GUN), equipped(Data.CHAR), false);
+        int[] look = myLook();
+        AvatarView avatar = new AvatarView(this, look[Data.PARTS + prefs.getInt("lobbygun", 0) % Data.GUNS], equipped(Data.CHAR), false);
+        avatar.wear(equipped(Data.CHAR), look);
+        avatar.emotes = myEmotes();
         FrameLayout.LayoutParams mid = new FrameLayout.LayoutParams(dp(300), -1, Gravity.CENTER);
         mid.setMargins(0, dp(48), 0, dp(10));
         avatar.pet(equipped(Data.PET), false);
@@ -225,10 +228,10 @@ public class MainActivity extends Activity {
         LinearLayout n1 = row(nav), n2 = row(nav), n3 = row(nav), n4 = row(nav);
         navButton(n1, "PROFIL", this::profileScreen);
         navButton(n1, "RANK", this::rankScreen);
-        navButton(n2, "KARAKTER", () -> { spinTab = 1; spinScreen(); });
-        navButton(n2, "SENJATA", () -> { spinTab = 0; spinScreen(); });
-        navButton(n3, "GLOO", () -> { spinTab = 2; spinScreen(); });
-        navButton(n3, "PET", () -> { spinTab = 3; spinScreen(); });
+        navButton(n2, "KARAKTER", () -> { spinTab = Data.CHAR; spinScreen(); });
+        navButton(n2, "SENJATA", () -> { spinTab = Data.GUN; spinScreen(); });
+        navButton(n3, "GLOO", () -> { spinTab = Data.WALL; spinScreen(); });
+        navButton(n3, "PET", () -> { spinTab = Data.PET; spinScreen(); });
         navButton(n4, "CUSTOM", this::customScreen);
         navButton(n4, "SETTING", this::settingsScreen);
 
@@ -474,119 +477,263 @@ public class MainActivity extends Activity {
     // ---------- spin & koleksi ----------
     private Set<String> owned() { return new HashSet<>(Arrays.asList(prefs.getString("owned", "").split(","))); }
     private int equipped(int kind) { return prefs.getInt("equip" + kind, -1); }
-    private int spinTab; // 0 senjata, 1 baju, 2 gloo wall
-    private boolean inTab(int skin) { int k = Data.SKINS[skin].kind; return (k == Data.CHAR ? 1 : k == Data.WALL ? 2 : k == Data.PET ? 3 : 0) == spinTab; }
-    /** Gambar hadiah: baju diperagakan karakter 3D, lainnya kartu senjata. */
+    private int spinTab = Data.HAIR, spinGun = 0; // jenis barang dan senjata yang sedang dibuka
+    private static final int[] SPIN_KINDS = {Data.HAIR, Data.HAT, Data.CHAR, Data.PANTS, Data.SHOES, Data.FACE, Data.BAG, Data.GLOVES, Data.GUN, Data.EMOTE, Data.WALL, Data.PET};
+
+    // ---------- lemari ----------
+    private Set<String> set(String key) {
+        Set<String> out = new HashSet<>(Arrays.asList(prefs.getString(key, "").split(",")));
+        out.remove("");
+        return out;
+    }
+    /** Versi lama menyimpan satu skin untuk semua senjata; pindahkan ke Pistol. */
+    private void migrateGuns() {
+        if (prefs.getBoolean("gunMigrated", false)) return;
+        Set<String> guns = new HashSet<>();
+        for (String id : owned()) if (!id.isEmpty() && Data.isKind(Integer.parseInt(id), Data.GUN)) guns.add(id);
+        prefs.edit().putString("gunown_0", String.join(",", guns)).putInt("gunequip_0", equipped(Data.GUN)).putBoolean("gunMigrated", true).apply();
+    }
+    private int[] myLook() {
+        migrateGuns();
+        int[] look = Data.emptyLook();
+        for (int part = 0; part < Data.PARTS; part++) look[part] = equipped(Data.HAIR + part);
+        for (int g = 0; g < Data.GUNS; g++) look[Data.PARTS + g] = prefs.getInt("gunequip_" + g, -1);
+        return Data.cleanLook(look, 0);
+    }
+    private int[] myEmotes() {
+        Set<String> have = owned();
+        for (int id : Data.freeEmotes()) have.add(String.valueOf(id));
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < Data.SKINS.length; i++) if (Data.SKINS[i].kind == Data.EMOTE && have.contains(String.valueOf(i))) out.add(i);
+        int[] a = new int[out.size()];
+        for (int i = 0; i < a.length; i++) a[i] = out.get(i);
+        return a;
+    }
+    private boolean has(int skin) {
+        if (Data.SKINS[skin].kind == Data.GUN) return set("gunown_" + spinGun).contains(String.valueOf(skin));
+        if (Data.SKINS[skin].kind == Data.EMOTE) for (int id : Data.freeEmotes()) if (id == skin) return true;
+        return owned().contains(String.valueOf(skin));
+    }
+    /** Simpan hadiah; skin senjata masuk ke senjata gun. */
+    private void grant(int skin, int gun) {
+        String key = Data.SKINS[skin].kind == Data.GUN ? "gunown_" + gun : "owned";
+        Set<String> have = set(key);
+        have.add(String.valueOf(skin));
+        prefs.edit().putString(key, String.join(",", have)).apply();
+    }
+    private int worn(int kind) { return kind == Data.GUN ? prefs.getInt("gunequip_" + spinGun, -1) : equipped(kind); }
+
+    /** Model 3D untuk satu barang: memperagakan barang itu di karakter pemain. */
+    private AvatarView model(int skin, boolean card) {
+        Data.Skin s = Data.SKINS[skin];
+        AvatarView view = new AvatarView(this, -1, -1, true);
+        int[] look = Data.emptyLook();
+        if (s.kind >= Data.HAIR && s.kind <= Data.GLOVES) look[s.kind - Data.HAIR] = skin;
+        dress(view, s.kind, skin, look);
+        if (!card && s.kind == Data.EMOTE) view.show(skin);
+        return view;
+    }
+    private void dress(AvatarView view, int kind, int skin, int[] look) {
+        view.wear(kind == Data.CHAR ? skin : equipped(Data.CHAR), look);
+        view.focus(kind == Data.HAIR || kind == Data.HAT || kind == Data.FACE ? 1 : kind == Data.SHOES ? 2 : kind == Data.BAG ? 3 : kind == Data.GLOVES ? 4 : 0);
+        if (kind == Data.EMOTE) view.hold(skin);
+        if (kind == Data.PET) view.pet(skin, true);
+    }
+
+    private AvatarView stageView;
     private void spinScreen() {
-        LinearLayout c = screen();
-        LinearLayout tabs = row(c);
-        final boolean spinOutfit = spinTab == 1;
-        String[] names = {"SENJATA", "BAJU", "GLOO WALL", "PET"};
-        for (int t = 0; t < 4; t++) { final int tab = t; button(tabs, names[t], spinTab == t, () -> { spinTab = tab; spinScreen(); }); }
-        TextView title = text(c, "Gold " + prefs.getInt("gold", 0), 20, 0xffffd54a);
+        leave();
+        inMenu = false;
+        migrateGuns();
+        LinearLayout root = new LinearLayout(this);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff1b1140, 0xff0b0e1a, 0xff2a0d1c}));
+        root.setPadding(dp(8), dp(6), dp(8), dp(6));
+        setContentView(root);
+        immersive();
+
+        // kiri: kategori
+        LinearLayout cats = new LinearLayout(this);
+        cats.setOrientation(LinearLayout.VERTICAL);
+        ScrollView catScroll = new ScrollView(this);
+        catScroll.addView(cats);
+        root.addView(catScroll, new LinearLayout.LayoutParams(dp(104), -1));
+        chip(cats, "\u2039  LOBBY", 0xff2b3150, this::home);
+        TextView selected = null;
+        for (int kind : SPIN_KINDS) {
+            TextView t = chip(cats, Data.KIND_NAME[kind], spinTab == kind ? 0xffff2d75 : 0xff171c30, () -> { spinTab = kind; spinScreen(); });
+            if (spinTab == kind) selected = t;
+        }
+        final View focus = selected;
+        if (focus != null) catScroll.post(() -> catScroll.scrollTo(0, Math.max(0, focus.getTop() - dp(120))));
+
+        // tengah: pratinjau dan tombol putar
+        LinearLayout mid = new LinearLayout(this);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.addView(mid, new LinearLayout.LayoutParams(dp(220), -1));
+        TextView title = text(mid, "Gold " + prefs.getInt("gold", 0), 18, 0xffffd54a);
+        final int kind = spinTab;
         ImageView reel = null;
-        AvatarView model = null;
-        if (spinOutfit || spinTab == 3) {
-            model = new AvatarView(this, -1, equipped(Data.CHAR), true);
-            if (spinTab == 3) model.pet(Math.max(Data.firstPet(), equipped(Data.PET)), true);
-            c.addView(model, new LinearLayout.LayoutParams(dp(200), dp(160)));
-        } else reel = picture(c, "splash", 256, 144);
+        AvatarView big = null;
+        LinearLayout.LayoutParams stageSize = new LinearLayout.LayoutParams(dp(200), 0, 1);
+        if (kind == Data.GUN || kind == Data.WALL) {
+            reel = new ImageView(this);
+            reel.setImageBitmap(Art.get(worn(kind) >= 0 ? "skin_" + worn(kind) : "splash"));
+            mid.addView(reel, stageSize);
+        } else {
+            int now = kind == Data.EMOTE ? Data.freeEmotes()[0] : equipped(kind);
+            big = new AvatarView(this, -1, equipped(Data.CHAR), true);
+            big.wear(equipped(Data.CHAR), myLook());
+            if (kind == Data.PET) big.pet(Math.max(Data.firstPet(), now), true);
+            if (kind == Data.EMOTE) big.show(now);
+            if (kind == Data.BAG) big.focus(3);
+            mid.addView(big, stageSize);
+        }
         final ImageView card = reel;
-        final AvatarView wearer = model;
-        TextView prizeName = text(c, spinOutfit ? "Putar untuk dapat baju" : spinTab == 3 ? "Putar untuk dapat pet" : spinTab == 2 ? "Putar untuk dapat gloo wall" : "Putar untuk dapat skin senjata", 15, Color.WHITE);
-        LinearLayout buttons = row(c);
-        TextView msg = text(c, "Peluang: Biasa 60% · Langka 28% · Epik 10% · Legenda 2%", 12, 0xffaab2c5);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setGravity(Gravity.CENTER);
+        final AvatarView wearer = big;
+        stageView = big;
+        TextView prizeName = text(mid, kind == Data.GUN ? "Skin untuk " + Data.NAME[spinGun] : "Putar untuk dapat " + Data.KIND_NAME[kind].toLowerCase(), 14, Color.WHITE);
         boolean[] busy = {false};
         final int screenId = session;
-        button(buttons, "PUTAR (" + Data.SPIN_COST + " gold)", true, () -> {
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        TextView[] msg = {null};
+        button(mid, "PUTAR  \u00b7  " + Data.SPIN_COST + " gold", true, () -> {
             if (busy[0]) return;
             int gold = prefs.getInt("gold", 0);
-            if (gold < Data.SPIN_COST) { msg.setText("Gold kurang. Menangkan pertandingan dulu."); return; }
+            if (gold < Data.SPIN_COST) { msg[0].setText("Gold kurang. Menangkan pertandingan dulu."); return; }
             busy[0] = true;
             int roll = random.nextInt(100), rarity = 0;
             while (rarity < 3 && roll >= Data.RARITY_WEIGHT[rarity]) roll -= Data.RARITY_WEIGHT[rarity++];
             List<Integer> pool = new ArrayList<>(), any = new ArrayList<>();
             for (int i = 0; i < Data.SKINS.length; i++) {
-                if (!inTab(i)) continue;
+                if (Data.SKINS[i].kind != kind) continue;
                 any.add(i);
                 if (Data.SKINS[i].rarity == rarity) pool.add(i);
             }
-            int prize = pool.get(random.nextInt(pool.size()));
-            Set<String> have = owned();
-            boolean dup = have.contains(String.valueOf(prize));
-            have.add(String.valueOf(prize));
-            have.remove("");
+            if (pool.isEmpty()) pool = any;
+            int prize = pool.get(random.nextInt(pool.size())), gun = spinGun;
+            boolean dup = has(prize);
             // hadiah disimpan dulu, animasi hanya tampilan
-            prefs.edit().putInt("gold", gold - Data.SPIN_COST + (dup ? Data.DUP_REFUND : 0)).putString("owned", String.join(",", have)).apply();
+            prefs.edit().putInt("gold", gold - Data.SPIN_COST + (dup ? Data.DUP_REFUND : 0)).apply();
+            grant(prize, gun);
             title.setText("Gold " + (gold - Data.SPIN_COST));
             int[] n = {0};
             ui.post(new Runnable() {
                 public void run() {
-                    if (screenId != session) return;
+                    if (screenId != session || title.getWindowToken() == null) return;
                     n[0]++;
                     int shown = n[0] < 22 ? any.get(random.nextInt(any.size())) : prize;
                     Data.Skin s = Data.SKINS[shown];
-                    if (wearer != null) { if (spinTab == 3) wearer.pet(shown, true); else wearer.wear(shown); } else card.setImageBitmap(Art.get("skin_" + shown));
-                    prizeName.setText(s.name + " · " + Data.RARITY[s.rarity]);
+                    if (wearer == null) card.setImageBitmap(Art.get("skin_" + shown));
+                    else if (kind == Data.EMOTE) wearer.show(shown);
+                    else {
+                        int[] look = myLook();
+                        if (kind >= Data.HAIR && kind <= Data.GLOVES) look[kind - Data.HAIR] = shown;
+                        dress(wearer, kind, shown, look);
+                    }
+                    prizeName.setText(s.name + " \u00b7 " + Data.RARITY[s.rarity]);
                     prizeName.setTextColor(Data.RARITY_COLOR[s.rarity]);
                     sfx.sound(3, .6f);
                     if (n[0] < 22) { ui.postDelayed(this, 50 + n[0] * n[0] / 2); return; }
                     busy[0] = false;
                     sfx.sound(2, 1);
-                    msg.setText(dup ? "Sudah punya, dikembalikan " + Data.DUP_REFUND + " gold." : "Dapat baru! Ketuk di koleksi untuk memakai.");
+                    msg[0].setText(dup ? "Sudah punya, kembali " + Data.DUP_REFUND + " gold." : "Dapat baru! Ketuk di kanan untuk memakai.");
                     title.setText("Gold " + prefs.getInt("gold", 0));
-                    inventory(list);
+                    inventory(grid);
                 }
             });
         });
-        button(buttons, "Kembali", false, this::home);
-        c.addView(list);
-        inventory(list);
+        msg[0] = text(mid, "Biasa 60% \u00b7 Langka 28% \u00b7 Epik 10% \u00b7 Legenda 2%", 10, 0xffaab2c5);
+
+        // kanan: koleksi
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        root.addView(right, new LinearLayout.LayoutParams(0, -1, 1));
+        if (kind == Data.GUN) { // tiap senjata punya koleksi sendiri
+            HorizontalScrollView across = new HorizontalScrollView(this);
+            LinearLayout guns = new LinearLayout(this);
+            across.addView(guns);
+            right.addView(across, new LinearLayout.LayoutParams(-1, -2));
+            View chosen = null;
+            for (int g = 0; g < Data.GUNS; g++) {
+                if (!Data.isGun(g)) continue;
+                final int gun = g;
+                TextView t = pill(Data.NAME[g], spinGun == g ? 0xff00b8d4 : 0xff1c2138, 0xffffffff);
+                t.setPadding(dp(14), 0, dp(14), 0);
+                t.setOnClickListener(v -> { spinGun = gun; spinScreen(); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
+                lp.setMargins(dp(3), 0, dp(3), dp(4));
+                guns.addView(t, lp);
+                if (spinGun == g) chosen = t;
+            }
+            final View show = chosen;
+            if (show != null) across.post(() -> across.scrollTo(Math.max(0, show.getLeft() - dp(80)), 0));
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(grid);
+        right.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        inventory(grid);
+    }
+    private TextView chip(LinearLayout parent, String label, int fill, Runnable action) {
+        TextView t = pill(label, fill, 0xffffffff);
+        t.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(36));
+        lp.setMargins(0, dp(2), dp(6), dp(2));
+        parent.addView(t, lp);
+        return t;
     }
     private void inventory(LinearLayout list) {
         list.removeAllViews();
-        Set<String> have = owned();
         LinearLayout r = null;
         int shown = 0;
         for (int i = 0; i < Data.SKINS.length; i++) {
-            if (!inTab(i)) continue;
-            if (shown++ % 4 == 0) r = row(list);
-            final int id = i;
             Data.Skin s = Data.SKINS[i];
-            boolean got = have.contains(String.valueOf(i)), used = equipped(s.kind) == i;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setGravity(Gravity.CENTER);
-            card.setPadding(dp(4), dp(4), dp(4), dp(4));
-            card.setBackground(shape(used ? 0xff6a4a08 : 0xff171b26, used ? 0xffffb000 : s.color, dp(10)));
-            View art;
-            if (s.kind == Data.CHAR || s.kind == Data.PET) {
-                AvatarView view = new AvatarView(this, -1, s.kind == Data.CHAR ? i : -1, true);
-                if (s.kind == Data.PET) view.pet(i, true);
-                art = view;
-                card.addView(art, new LinearLayout.LayoutParams(dp(138), dp(104)));
-            } else art = picture(card, "skin_" + i, 138, 78);
-            art.setAlpha(got ? 1f : .35f);
-            text(card, s.name, 11, Color.WHITE);
-            text(card, used ? "DIPAKAI" : got ? "ketuk = pakai" : "terkunci", 10, Data.RARITY_COLOR[s.rarity]);
-            card.setOnClickListener(v -> {
-                if (!owned().contains(String.valueOf(id))) return;
-                prefs.edit().putInt("equip" + Data.SKINS[id].kind, used ? -1 : id).apply();
+            if (s.kind != spinTab) continue;
+            if (shown++ % 3 == 0) {
+                r = new LinearLayout(this);
+                list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+            }
+            final int id = i;
+            boolean got = has(i), used = s.kind != Data.EMOTE && worn(s.kind) == i;
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            box.setPadding(dp(3), dp(3), dp(3), dp(3));
+            box.setBackground(shape(used ? 0xff6a4a08 : 0xff141a2c, used ? 0xffffb000 : s.color, dp(12)));
+            if (s.kind == Data.GUN || s.kind == Data.WALL) {
+                ImageView art = new ImageView(this);
+                art.setImageBitmap(Art.get("skin_" + i));
+                art.setAlpha(got ? 1f : .35f);
+                box.addView(art, new LinearLayout.LayoutParams(-1, dp(70)));
+            } else {
+                AvatarView art = model(i, true);
+                art.setAlpha(got ? 1f : .4f);
+                box.addView(art, new LinearLayout.LayoutParams(-1, dp(96)));
+            }
+            text(box, s.name, 11, Color.WHITE);
+            text(box, used ? "DIPAKAI" : !got ? "terkunci" : s.kind == Data.EMOTE ? "punya" : "ketuk = pakai", 10, Data.RARITY_COLOR[s.rarity]);
+            box.setOnClickListener(v -> {
+                if (!has(id)) return;
+                if (Data.SKINS[id].kind == Data.EMOTE) { // coba di panggung tengah
+                    if (stageView != null) stageView.show(id);
+                    return;
+                }
+                if (spinTab == Data.GUN) prefs.edit().putInt("gunequip_" + spinGun, used ? -1 : id).putInt("lobbygun", spinGun).apply();
+                else prefs.edit().putInt("equip" + Data.SKINS[id].kind, used ? -1 : id).apply();
                 inventory(list);
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(150), -2);
-            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-            r.addView(card, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            r.addView(box, lp);
         }
+        for (; r != null && r.getChildCount() < 3; ) r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
     }
 
     // ---------- main ----------
     private String displayName() { return (prefs.getInt("prestige", 0) > 0 ? "\u265b " : "") + prefs.getString("name", "Player"); }
     private String[] me(String netId) {
-        return new String[]{displayName(), String.valueOf(equipped(Data.GUN)), String.valueOf(equipped(Data.CHAR)), netId, String.valueOf(equipped(Data.PET))};
+        return new String[]{displayName(), "-1", String.valueOf(equipped(Data.CHAR)), netId, String.valueOf(equipped(Data.PET)), Data.encodeLook(myLook())};
     }
     private int tier() {
         int chosen = prefs.getInt("bot", -1);
@@ -652,7 +799,7 @@ public class MainActivity extends Activity {
         lobby(make ? "Membuat room..." : join ? "Mencari room " + roomCode + "..." : "Mencari pemain global...", Collections.singletonList(info[0]), null);
         new Thread(() -> {
             try {
-                Msg hello = new Msg(Msg.HELLO).s(info[0]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]), Integer.parseInt(info[4]));
+                Msg hello = new Msg(Msg.HELLO).s(info[0], info[5]).i(Integer.parseInt(info[1]), Integer.parseInt(info[2]), Integer.parseInt(info[4]));
                 Room room1 = Room.find(wanted, roomCode, hello, !make, !join);
                 int got = wanted;
                 for (int other = 0; room1 == null && other < 4; other++) { // mungkin modenya beda
@@ -714,7 +861,7 @@ public class MainActivity extends Activity {
                     room.send(reply);
                     if (reply.type == Msg.WELCOME && humans.stream().noneMatch(h -> h[3].equals(id))) {
                         String n = m.s[0].length() > 14 ? m.s[0].substring(0, 14) : m.s[0];
-                        humans.add(new String[]{n, String.valueOf(m.i[0]), String.valueOf(m.i[1]), id, String.valueOf(m.i.length > 2 ? m.i[2] : -1)});
+                        humans.add(new String[]{n, String.valueOf(m.i[0]), String.valueOf(m.i[1]), id, String.valueOf(m.i.length > 2 ? m.i[2] : -1), m.s.length > 1 ? m.s[1] : ""});
                         changed = true;
                     }
                 }
@@ -790,6 +937,7 @@ public class MainActivity extends Activity {
         frame.addView(gl);
         Hud hud = new Hud(this, g, renderer, prefs.getBoolean("invert", false), cross, this::askQuit, prefs);
         hud.tutorial = prefs.getInt("games", 0) == 0;
+        hud.emotes = myEmotes();
         frame.addView(hud);
         setContentView(frame);
         immersive();
@@ -966,10 +1114,10 @@ public class MainActivity extends Activity {
             for (int i = 0; i < Data.SKINS.length; i++) if (Data.SKINS[i].rarity == 3 && !have.contains(String.valueOf(i))) pool.add(i);
             if (pool.isEmpty()) gold += 200;
             else {
-                int won = pool.get(random.nextInt(pool.size()));
-                have.add(String.valueOf(won)); have.remove("");
-                prefs.edit().putString("owned", String.join(",", have)).apply();
-                trophy = Data.SKINS[won].name;
+                int won = pool.get(random.nextInt(pool.size())), gun = random.nextInt(Data.GUNS);
+                while (!Data.isGun(gun)) gun = random.nextInt(Data.GUNS);
+                grant(won, gun);
+                trophy = Data.SKINS[won].name + (Data.SKINS[won].kind == Data.GUN ? " (" + Data.NAME[gun] + ")" : "");
             }
         }
         int before = prefs.getInt("rp", 0), after = Math.max(0, before + rp);
