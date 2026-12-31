@@ -39,6 +39,9 @@ Koin pertandingan hanya berlaku di satu match. **Gold** (dari kemenangan) dipaka
 - Damage beda tiap senjata dan tiap bagian tubuh (kepala, dada, badan, kaki), dengan angka damage melayang saat kena.
 - Menu admin: 55 cheat, termasuk AIM Silent dengan pilihan bagian tubuh.
 - Chat cepat 14 pesan.
+- Spin terpisah: rambut, topi, baju, celana, sepatu, wajah, tas, sarung tangan, gloo wall, pet.
+- Tiap senjata punya koleksi skin sendiri.
+- 16 emot yang bisa di-spin, dipakai di lobby dan saat main (kamera pindah melihat karaktermu).
 - **Main Online**: otomatis dicarikan room, slot kosong diisi bot setelah 20 detik.
 - **Main bareng teman**: mode dan kode room sama. Orang pertama jadi host.
 - Geser kiri untuk jalan, kanan untuk melihat. Sensitivitas di Pengaturan.
