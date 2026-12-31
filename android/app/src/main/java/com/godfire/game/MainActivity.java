@@ -75,6 +75,12 @@ public class MainActivity extends Activity {
         if (getIntent().getStringExtra("demo") == null) { ui.postDelayed(() -> { if (session == 0) home(); }, 1800); return; }
         home();
         String demo = getIntent().getStringExtra("demo"); // dipakai tes otomatis
+        if (demo != null && demo.startsWith("t3")) {
+            prefs.edit().putInt("ev0", 6).putInt("ev1", 12).apply();
+            if (demo.equals("t3lobi")) home();
+            if (demo.equals("t3mode")) modePicker();
+            if (demo.equals("t3event")) eventScreen();
+        }
         if ("tdm".equals(demo) || "br".equals(demo)) { mode = demo.equals("br") ? Data.BR : Data.TDM; playBots(); }
         else if ("spin".equals(demo)) spinScreen();
         else if ("latihan".equals(demo)) playTraining();
